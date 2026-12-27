@@ -11,7 +11,7 @@ A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epita
 - Choices are saved on your PC only, for each character, in the plugin's settings folder.
 - The plugin's settings list all gear specific buttons and can turn each of them off.
 
-Changing with the weapon is tested in game. Head, body, hands and feet work the same way, but are so far only tested outside the game.
+Changing with the weapon and with armor is tested in game.
 
 ## What it changes, and what it doesn't
 
