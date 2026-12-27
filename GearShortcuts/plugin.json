@@ -1,0 +1,15 @@
+{
+  "InternalName": "GearShortcuts",
+  "Name": "Gear Specific Shortcuts",
+  "Author": "Izik",
+  "Version": "1.0.0",
+  "Description": "Lets a shortcut button hold something else with other gear: Axel Pain with a Hatchet, Ani Basher with a Sorcery's Axe. Pick a button in the game's Shortcuts menu, press Square, and set the button once with each piece of gear. You still press the button for every skill.",
+  "Assembly": "GearShortcuts.dll",
+  "Tags": [
+    "shortcuts",
+    "gear",
+    "skills"
+  ],
+  "ApiLevel": 18,
+  "Changelog": "1.0.0: first public version."
+}

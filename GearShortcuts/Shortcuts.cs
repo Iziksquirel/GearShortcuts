@@ -1,0 +1,177 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Text;
+using ChaosGate;
+
+namespace GearShortcuts;
+
+/// <summary>
+/// Everything that touches the game: the shortcut list, the Square button in the Shortcuts menu, and the box there. The code is in
+/// dev/shortcuts.asm. It is only put in when all the game code that it relies on looks exactly as in client 0.1.825a; in any
+/// other version the plugin does nothing. Nothing is sent to the server, and no shortcut is ever used by the plugin.
+/// </summary>
+internal sealed unsafe class Shortcuts : IDisposable
+{
+    private const string MenusSig = "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 07 00 00 48 8D AC 24 80 00 00 00 44 0F 29 BD 80 06 00 00";
+    private const long MenusAt = 0x1406BAB90;        // where that is in 0.1.825a; the other addresses below are too
+    private const string NotesKey = "ChaosGate.GearShortcuts.Notes";
+
+    // The notes, as in dev/shortcuts.asm
+    private const int WantNote = 0, PageNote = 8, On = 0x10, New = 0x14, Beat = 0x18, Events = 0x1C, Queue = 0x20, Seen = 0x220, NotesSize = 0xB00;
+
+    // The table at the end of the blocks: 0 = the notes, else a game address
+    private static readonly long[] Table =
+    [
+        0, 0x1406A4450, 0x140C0EBC0, 0x141522958, 0x141522960, 0x140703D60, 0x1407EC800, 0x14074EE70, 0x1406127F0, 0x1407F4C70,
+        0x1406A5A8F, 0x1406FDF1A, 0x1406FE020, 0x140701A3B, 0x140701D61, 0x140701310, 0x1406BB0D1,
+    ];
+
+    // Which block goes where, in the order they are put in: Square, which starts everything, comes last
+    private static readonly (int Block, long At)[] Places = [(0, 0x1406A5A89), (1, 0x1406FDF12), (2, 0x140701A31), (4, 0x1406BB0CA), (3, 0x140701309)];
+
+    private readonly List<CodePatch> _patches = new();
+    private readonly Queue<nint> _old = new();
+    private byte* _notes;
+    private int _events;
+
+    public bool Added => _patches.Count == Places.Length;
+
+    /// <summary>Puts the blocks in; returns what happened, for the log.</summary>
+    public string Add(GameMemory mem)
+    {
+        var menus = mem.Resolve("gearshortcuts.menus", MenusSig);
+        if (menus == 0) return "not found";
+        foreach (var (at, code) in ShortcutCode.Expected)
+        {
+            var now = new byte[code.Length];
+            if (mem.ReadBytes(menus + at, now) != now.Length || !now.AsSpan().SequenceEqual(code)) return $"different at {at:X}";
+        }
+        nint Real(long address) => (nint)(menus + (address - MenusAt));
+
+        // The notes outlive the plugin, as the blocks do, since the game may still be in a block when the plugin is turned off.
+        if (!nint.TryParse(Environment.GetEnvironmentVariable(NotesKey), out var notes) || notes == 0)
+        {
+            notes = (nint)NativeMemory.AllocZeroed(NotesSize);
+            Environment.SetEnvironmentVariable(NotesKey, notes.ToString());
+        }
+        _notes = (byte*)notes;
+        SetPointer(WantNote, 0);
+        SetPointer(PageNote, 0);
+        _events = Get(Events);
+        Set(New, 0);
+
+        var blocks = (byte[])ShortcutCode.Code.Clone();
+        int Offset(int i) => BinaryPrimitives.ReadInt32LittleEndian(blocks.AsSpan(i * 4));
+        for (var i = 0; i < Table.Length; i++)
+            BinaryPrimitives.WriteInt64LittleEndian(blocks.AsSpan(Offset(Places.Length) + i * 8), Table[i] == 0 ? notes : Real(Table[i]));
+        var cave = mem.WriteCodeCave("gear-shortcuts", blocks.Length, _ => blocks);
+        if (cave == 0) return "no room for the code";
+
+        foreach (var (block, where) in Places)
+        {
+            var at = Real(where);
+            var old = new byte[5];
+            if (mem.ReadBytes(at, old) != 5) { Dispose(); return "not readable"; }
+            var jump = new byte[5];
+            jump[0] = 0xE9;
+            BinaryPrimitives.WriteInt32LittleEndian(jump.AsSpan(1), (int)(cave + Offset(block) - (at + 5)));
+            var patch = mem.PatchCode(at, old, jump);
+            if (patch == null) { Dispose(); return $"not changed at {where:X}"; }
+            _patches.Add(patch);
+        }
+        Set(On, 1);
+        return "added";
+    }
+
+    private int Get(int note) => Volatile.Read(ref *(int*)(_notes + note));
+    private void Set(int note, int value) => Volatile.Write(ref *(int*)(_notes + note), value);
+    private void SetPointer(int note, nint value) => Volatile.Write(ref *(nint*)(_notes + note), value);
+
+    /// <summary>Puts something else in, and gives back what has not been used for a while.</summary>
+    private void Replace(int note, nint value)
+    {
+        var old = *(nint*)(_notes + note);
+        SetPointer(note, value);
+        if (old != 0) _old.Enqueue(old);
+        while (_old.Count > 16) NativeMemory.Free((void*)_old.Dequeue());
+    }
+
+    /// <summary>What the player did since the last call.</summary>
+    public List<Event> TakeEvents()
+    {
+        var r = new List<Event>();
+        var count = Get(Events);
+        if (count - _events > 16) _events = count - 16;
+        for (; _events != count; _events++)
+        {
+            var e = _notes + Queue + (_events & 15) * 0x20;
+            r.Add(new((What)(*(int*)e), *(int*)(e + 4), new(new ReadOnlySpan<byte>(e + 8, Shortcut.Size))));
+        }
+        return r;
+    }
+
+    /// <summary>How things stand, or null when the game had no new frame.</summary>
+    public Look? TakeLook()
+    {
+        if (Get(New) == 0) return null;
+        var s = _notes + Seen;
+        var gear = new int[Gear.Parts];
+        for (var i = 0; i < gear.Length; i++) gear[i] = *(int*)(s + 0x10 + 4 * i);
+        var ready = *(int*)(s + 0x24) == 1;
+        var buttons = new Shortcut[ready ? Book.Buttons : 0];
+        for (var i = 0; i < buttons.Length; i++) buttons[i] = new(new ReadOnlySpan<byte>(s + 0x30 + i * Shortcut.Size, Shortcut.Size));
+        var look = new Look(new Guid(new ReadOnlySpan<byte>(s, 16)), ready, gear, *(int*)(s + 0x28) == 1, *(int*)(s + 0x2C), buttons);
+        Set(New, 0);
+        return look;
+    }
+
+    /// <summary>What the game's list should hold for this character; null leaves a button alone.</summary>
+    public void Want(Guid player, Func<int, Shortcut?> want)
+    {
+        var memory = (byte*)NativeMemory.AllocZeroed(0x10 + Book.Buttons * 0x18);
+        player.TryWriteBytes(new Span<byte>(memory, 16));
+        for (var i = 0; i < Book.Buttons; i++)
+        {
+            if (want(i) is not { } s) continue;
+            var to = memory + 0x10 + i * 0x18;
+            to[0] = 1;
+            s.Data.CopyTo(new Span<byte>(to + 2, Shortcut.Size));
+        }
+        Replace(WantNote, (nint)memory);
+    }
+
+    // Count, y, rows and button, then 24 bytes for each text: x, y, colour, length, pointer
+    public void Show(int button, string top, string bottom)
+    {
+        byte[][] texts = [Encoding.UTF8.GetBytes(top), Encoding.UTF8.GetBytes(bottom)];
+        var memory = (byte*)NativeMemory.AllocZeroed((nuint)(16 + texts.Sum(t => 24 + t.Length)));
+        var text = memory + 16 + 24 * texts.Length;
+        for (var i = 0; i < texts.Length; i++)
+        {
+            var item = memory + 16 + 24 * i;
+            texts[i].CopyTo(new Span<byte>(text, texts[i].Length));
+            *(float*)item = Page.X;
+            *(float*)(item + 4) = Page.Y + Page.First + Page.Next * i;
+            *(uint*)(item + 8) = i == 0 ? Page.Yellow : Page.White;
+            *(int*)(item + 12) = texts[i].Length;
+            *(nint*)(item + 16) = (nint)text;
+            text += texts[i].Length;
+        }
+        *(int*)memory = texts.Length;
+        *(float*)(memory + 4) = Page.Y;
+        *(int*)(memory + 8) = Page.Rows;
+        *(int*)(memory + 12) = button;
+        Replace(PageNote, (nint)memory);
+    }
+
+    public void Dispose()
+    {
+        if (_notes != null) Set(On, 0);
+        for (var i = _patches.Count - 1; i >= 0; i--) _patches[i].Dispose();
+        _patches.Clear();
+        if (_notes == null) return;
+        // What was shown and wanted last is not freed: a frame that is being worked on may still use it.
+        SetPointer(PageNote, 0);
+        SetPointer(WantNote, 0);
+    }
+}
