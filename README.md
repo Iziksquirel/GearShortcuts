@@ -27,7 +27,7 @@ Changing with the weapon and with armor is tested in game.
 Instructions are replaced with `GameMemory.PatchCode` by jumps to blocks written with `GameMemory.WriteCodeCave`. Turning the plugin off restores all of them. No game files are changed.
 
 - **Every frame:** a block notes the worn gear and the shortcuts for the plugin, and puts what the plugin chose into the game's shortcut list.
-- **Shortcuts menu:** blocks note when a shortcut is set, a set is cleared, or Square is pressed. The box is drawn by the game's own functions.
+- **Shortcuts menu:** blocks note when a shortcut is set, a set is cleared, or Square is pressed. The box is drawn by the game's own functions. While the Custom HUD plugin draws the game's menus, this plugin draws the box itself, in that look.
 - [`shortcuts.asm`](dev/shortcuts.asm) is the source of the machine code in `ShortcutCode.cs`, and [`build.py`](dev/build.py) assembles it with NASM.
 - [`test_shortcuts.py`](dev/test_shortcuts.py) runs the game's own Shortcuts menu functions with it in an emulator.
 - [`test`](test/Test.cs) checks what decides the buttons, and the saved file: `dotnet run --project test`.

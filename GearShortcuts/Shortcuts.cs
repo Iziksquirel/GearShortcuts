@@ -17,22 +17,23 @@ internal sealed unsafe class Shortcuts : IDisposable
     private const string NotesKey = "ChaosGate.GearShortcuts.Notes";
 
     // The notes, as in dev/shortcuts.asm
-    private const int WantNote = 0, PageNote = 8, On = 0x10, New = 0x14, Beat = 0x18, Events = 0x1C, Queue = 0x20, Seen = 0x220, NotesSize = 0xB00;
+    private const int WantNote = 0, PageNote = 8, On = 0x10, New = 0x14, Beat = 0x18, Events = 0x1C, Queue = 0x20, Seen = 0x220, Like = 0xA90, Drawn = 0xA94, Alphas = 0xA98, NotesSize = 0xB00;
 
     // The table at the end of the blocks: 0 = the notes, else a game address
     private static readonly long[] Table =
     [
         0, 0x1406A4450, 0x140C0EBC0, 0x141522958, 0x141522960, 0x140703D60, 0x1407EC800, 0x14074EE70, 0x1406127F0, 0x1407F4C70,
-        0x1406A5A8F, 0x1406FDF1A, 0x1406FE020, 0x140701A3B, 0x140701D61, 0x140701310, 0x1406BB0D1,
+        0x1406A5A8F, 0x1406FDF1A, 0x1406FE020, 0x140701A3B, 0x140701D61, 0x140701310, 0x1406BAC2F,
     ];
 
     // Which block goes where, in the order they are put in: Square, which starts everything, comes last
-    private static readonly (int Block, long At)[] Places = [(0, 0x1406A5A89), (1, 0x1406FDF12), (2, 0x140701A31), (4, 0x1406BB0CA), (3, 0x140701309)];
+    private static readonly (int Block, long At)[] Places = [(0, 0x1406A5A89), (1, 0x1406FDF12), (2, 0x140701A31), (4, 0x1406BAC28), (3, 0x140701309)];
 
     private readonly List<CodePatch> _patches = new();
     private readonly Queue<nint> _old = new();
     private byte* _notes;
-    private int _events;
+    private int _events, _beat;
+    private double _beatAt;
 
     public bool Added => _patches.Count == Places.Length;
 
@@ -59,6 +60,8 @@ internal sealed unsafe class Shortcuts : IDisposable
         SetPointer(PageNote, 0);
         _events = Get(Events);
         Set(New, 0);
+        Set(Like, 0);
+        Set(Drawn, Get(Beat) - 2);
 
         var blocks = (byte[])ShortcutCode.Code.Clone();
         int Offset(int i) => BinaryPrimitives.ReadInt32LittleEndian(blocks.AsSpan(i * 4));
@@ -81,6 +84,20 @@ internal sealed unsafe class Shortcuts : IDisposable
         }
         Set(On, 1);
         return "added";
+    }
+
+    /// <summary>Custom HUD can be matched: where it draws the Shortcuts page, the box is left to the plugin.</summary>
+    public void Match(bool on) => Set(Like, on ? 1 : 0);
+
+    /// <summary>The plugin should draw the box now: how visible its frame and texts are (0 to 1), the menu scale, and if the screen is wide.</summary>
+    public (float Frame, float Text, float Scale, bool Wide)? Box(double now)
+    {
+        var beat = Get(Beat);
+        if (beat != _beat) (_beat, _beatAt) = (beat, now);
+        if (beat - Get(Drawn) is < 0 or > 1 || now - _beatAt > 0.3) return null;
+        static float Part(int a) => Math.Clamp(a, 0, 0x80) / 128f;
+        var frame = Part(Get(Alphas));
+        return (frame, Math.Min(frame, Part(Get(Alphas + 4))), BitConverter.Int32BitsToSingle(Get(Alphas + 8)), Get(Alphas + 12) != 0);
     }
 
     private int Get(int note) => Volatile.Read(ref *(int*)(_notes + note));

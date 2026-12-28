@@ -200,4 +200,25 @@ for st,slot,pg,alpha,shown in ((1,3,3,0x80,1),(1,95,95,0x80,1),(1,3,3,0x20,1),(1
     if not shown: eq(len(y),len(x)); continue
     box=y[:-len(x)]; eq([b[:4] for b in box[:-1]],[('text',57.0,13.0,'Changes with: Weapon'),('text',57.0,33.0,'Hatchet: Axel Pain')]); eq(box[-1][0],'window'); eq(box[-1][2],0xf2)
     q=box[-1][1]; eq((min(a[0] for a in q),min(a[1] for a in q),max(a[1]+a[3] for a in q)),(39.0,0.0,68.0)); eq({a[4]>>24 for a in q},{alpha})
+# --- next to Custom HUD 0.18.5: it takes the Shortcuts page out of the table and cuts off the item details ---
+TABLE=0x143573768
+for pid in range(0,11):                                                                         # every page still goes where it went
+    r=[]
+    for e in (A,B):
+        e.reset(); e.reg('RBP',STK+0x40000); e.reg('RSP',STK+0x30000); e.b(STK+0x40700,pid); e.q(STK+0x405d8,MENU); e.i(MENU+0x1638,0)
+        e.reg('RCX',MENU); e.reg('RDX',OUT); e.reg('R8',OUT+64); e.reg('R9',0x80); goal=0x1406BF800 if not 2<=pid<=9 else (TABLE+struct.unpack('<i',e.u.mem_read(TABLE+4*(pid-2),4))[0])
+        e.u.ctl_remove_cache(goal,goal+16); e.u.emu_start(0x1406BAC0B,goal,count=4000); r.append([e.reg(x) for x in ('RIP','RAX','RBX','RSP','RBP','RSI','RDI','RDX','R8','R12','R13','R14','R15')]+([e.reg('RCX'),e.reg('R9')] if 2<=pid<=9 else []))
+    eq(r[0][0],goal); eq(r[0],r[1],pid)
+A0=bytes(B.u.mem_read(TABLE+4*6,4))
+for e in (A,B): e.u.mem_write(TABLE+4*6,struct.pack('<i',0x1406BF800-TABLE)); e.u.mem_write(0x1406BB0C5,b'\xc3')
+eq(bytes(B.u.mem_read(0x1406BB0CA,15)).hex(),'488b85d80500004883b808160000ff')                   # what it looks for is untouched
+(x,lx),(y,ly)=draw(A,1,3),draw(B,1,3,3); eq(x,[]); eq([b[2:4] for b in y if b[0]=='text'],[(13.0,'Changes with: Weapon'),(33.0,'Hatchet: Axel Pain')]); eq(y[-1][0],'window'); eq(len(lx),len(ly))
+# with its look: the plugin draws the box, and gets what it needs for that
+def like(on,st=1,slot=3,pg=3,alpha=0x60):
+    setup(B,st,slot); B.i(NOTES+0xA90,on); B.i(NOTES+0x18,77); B.i(NOTES+0xA94,5); B.b(MENU+0x1664,st); B.i(MENU+0x1638,alpha); B.i(MENU+0x163c,0x40); B.f(MENU+0x5198,1.25); B.b(MENU+0x5379,1); page(B,pg); B.live={}
+    B.call(0x1406BAB90,r9=0x80,stack=(8,)); return B.log,B.i(NOTES+0xA94),struct.unpack('<IIfI',B.mem(NOTES+0xA98,16))
+eq(like(1),([],77,(0x60,0x40,1.25,1)))
+for a in (dict(st=0),dict(slot=4),dict(alpha=0)): eq(like(1,**a)[:2],([],5))
+log,at,_=like(0); eq(at,5); eq(log[-1][0],'window')
+B.u.mem_write(TABLE+4*6,bytes(A0)); log,at,_=like(1); eq(at,5); eq([b for b in log if b[0]=='text'][0][3],'Changes with: Weapon')      # its menus are off: the game's look
 print(n,'checks passed; box',sorted({(a[0],a[2]) for a in q}))

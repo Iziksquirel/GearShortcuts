@@ -9,7 +9,7 @@ BASE=0x1406BAB90
 # What the blocks rely on. None of these overlaps a place that Izik's other addons change.
 sites=[('frame',0x1406A5A60,69),('worn gear',0x140694D50,64),('which list',0x1406A6A21,15),('the menu',0x1406A6B40,11),('use a shortcut',0x1406FE446,87),
        ('set a shortcut',0x1406FDEA0,184),('find a shortcut',0x1406FDD50,128),('popup',0x140701300,98),('square is free',0x14070140B,142),('confirm',0x1407017A0,37),('chosen button',0x140701811,56),('clear a set',0x140701A26,48),
-       ('loaded',0x1402CD4D5,96),('popup fades',0x1406C9166,48),('draw',0x1406BAB90,168),('draw shortcuts',0x1406BB0CA,46),('draw popup',0x1406BD01D,58),
+       ('loaded',0x1402CD4D5,96),('popup fades',0x1406C9166,48),('draw',0x1406BAB90,167),('draw shortcuts',0x1406BB0CA,46),('draw popup',0x1406BD01D,58),
        ('sound',0x1406A4450,77),('text',0x140703D60,182),('alloc',0x140C0EBC0,16),
        ('row',0x1407EC800,48),('finish',0x14074EE70,48),('screen',0x1406127F0,48),('window',0x1407F4C70,48)]
 hx=lambda x:', '.join(f'0x{c:02X}' for c in x)

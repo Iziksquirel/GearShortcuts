@@ -1,10 +1,10 @@
 ; Gear Specific Shortcuts: shortcut buttons that hold something else with other gear.
-; Assembled by build.py into GearShortcuts/ShortcutCode.cs. The plugin fills in the table at the end. All game addresses are for
+; Assembled by build.py into src/ShortcutCode.cs. The plugin fills in the table at the end. All game addresses are for
 ; client 0.1.825a. The blocks put the plugin's choice into the shortcut list, tell the plugin what the player does in the
 ; Shortcuts menu, and draw its box. No block ever uses a shortcut: that stays with the game and the player's button press.
 bits 64
 default rel
-; --- the notes, shared with the plugin (GearShortcuts/Shortcuts.cs) ---
+; --- the notes, shared with the plugin (src/Shortcuts.cs) ---
 N_WANT    equ 0x00                      ; what the buttons should hold, or 0: a character's id (10h), then 96 times 18h bytes: 1 if set, 0, shortcut (16h)
 N_PAGE    equ 0x08                      ; the box, or 0
 N_ON      equ 0x10                      ; 1 while the plugin is on
@@ -13,6 +13,9 @@ N_BEAT    equ 0x18                      ; goes up with every frame
 N_EVENTS  equ 0x1C                      ; how many events were noted
 N_QUEUE   equ 0x20                      ; the last 16 events, 20h bytes each: kind, button, shortcut (16h)
 N_SEEN    equ 0x220                     ; the look: character id (10h), worn gear (5 dwords), 1 if all of it is there, popup open, its button, buttons (96 * 16h)
+N_LIKE    equ 0xA90                     ; 1 = the plugin can draw the box in Custom HUD's look
+N_DRAWN   equ 0xA94                     ; the beat in which the plugin should have drawn it
+N_ALPHA   equ 0xA98                     ; of the popup's window and texts (2 dwords), the menu scale and the screen's shape
 S_GEAR    equ 0x10
 S_READY   equ 0x24
 S_POPUP   equ 0x28
@@ -35,6 +38,9 @@ LOADED    equ 0x51E8
 OPENING   equ 0x51BA
 HASID     equ 0x5346
 ID        equ 0x5347
+SCALE     equ 0x5198
+WIDE      equ 0x5379
+HUD_EXIT  equ 0x1406BF800-0x143573768   ; what Custom HUD puts in the table for a page that it draws itself
 
         dd frame, commit, clear, popup, draw, table - $$        ; offsets for the plugin
         align 16
@@ -271,11 +277,17 @@ free:   push rbx
         ret
 
 ; The Shortcuts menu is about to be drawn: what is drawn first is on top. rbp = the game's frame, rdx and r8 = where to draw
+; This is where the game picks the page to draw: eax = the page, rcx = its row in the table at r9. Custom HUD takes the Shortcuts
+; page out of that table and draws its own, so anything later in the game's own page would not be reached.
 V       equ 0x40                        ; the window's parts and look
 I       equ 0xC0                        ; walks over the parts
 O       equ 0xF0                        ; the finished parts
 M       equ 0x110                       ; screen size
-draw:   push rbp
+draw:   cmp eax, 8
+        jne .game
+        push rcx
+        push r9
+        push rbp
         push rsi
         push rdi
         push rbx
@@ -284,6 +296,7 @@ draw:   push rbp
         push r8
         push rax                        ; keeps the stack even
         sub rsp, 0x140
+        mov r12d, [r9+rcx*4]
         mov rbp, [rbp+0x5D8]
         mov rsi, rdx
         mov rbx, r8
@@ -298,7 +311,21 @@ draw:   push rbp
         movzx eax, byte [rbp+CHOSEN]
         cmp [rdi+0x0C], eax             ; a page for another button is a frame old
         jne .end
-        mov r12d, [rdi]                 ; rsi, rbx = where to draw, rdi = page, rbp = menu
+        mov rax, [notes]
+        cmp r12d, HUD_EXIT
+        jne .own
+        cmp dword [rax+N_LIKE], 0
+        je .own
+        mov rcx, [rbp+POPALPHA]
+        mov [rax+N_ALPHA], rcx
+        mov ecx, [rbp+SCALE]
+        mov [rax+N_ALPHA+8], ecx
+        movzx ecx, byte [rbp+WIDE]
+        mov [rax+N_ALPHA+12], ecx
+        mov ecx, [rax+N_BEAT]
+        mov [rax+N_DRAWN], ecx
+        jmp .end
+.own:   mov r12d, [rdi]                 ; rsi, rbx = where to draw, rdi = page, rbp = menu
         lea rax, [rdi+0x10]
         mov [rsp+I], rax
 .text:  test r12d, r12d
@@ -406,7 +433,10 @@ draw:   push rbp
         pop rdi
         pop rsi
         pop rbp
-        mov rax, [rbp+0x5D8]
+        pop r9
+        pop rcx
+.game:  movsxd rcx, dword [r9+rcx*4]   ; replaced instructions
+        add rcx, r9
         jmp [draw_back]
 
 ; A kind of row: edx = its number, r8d = how often, eax = the pieces it is made of. The caller's [rsp+20h] and on are used.

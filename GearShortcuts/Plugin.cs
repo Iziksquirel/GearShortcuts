@@ -1,4 +1,6 @@
+using System.Numerics;
 using ChaosGate;
+using Hud = HudLook.Look;
 
 namespace GearShortcuts;
 
@@ -42,6 +44,7 @@ public sealed class Plugin : IChaosPlugin
             if (!_game.Added) _ctx.Notify(Title, _status, NotifyKind.Error);
         }
         if (!_game.Added) return;
+        _game.Match(Hud.Shared);
 
         foreach (var e in _game.TakeEvents()) _engine.Did(e);
         var look = _game.TakeLook();
@@ -67,7 +70,29 @@ public sealed class Plugin : IChaosPlugin
         _ctx.Notify(Title, _problem, NotifyKind.Error);
     }
 
-    public void Draw() { }
+    /// <summary>The box in Custom HUD's look, only while Custom HUD draws the Shortcuts page. Without it the game draws the box.</summary>
+    public void Draw()
+    {
+        if (!_game.Added || _shown is not var (_, top, bottom) || !Hud.Shared || _game.Box(_ctx.Game.Time) is not { } box) return;
+        if (Hud.Begin("gearshortcuts-box", box.Wide, box.Scale, _ctx.Game.Time))
+        {
+            Vector2 corner = Hud.At(4, 88), end = Hud.At(508, 88);          // as wide as Custom HUD's page, where that page starts
+            var (width, pad, row) = (end.X - corner.X, 12 * Hud.S, 22 * Hud.S);
+            Hud.Panel(corner, width, 2 * row + pad, box.Frame);
+            var y = corner.Y + pad / 2 + row / 2;
+            var room = width - 2 * pad;
+            // The first line is two texts with spaces between them
+            var gap = top.IndexOf("  ", StringComparison.Ordinal);
+            if (gap < 0) Hud.Text(corner.X + pad, y, top, Hud.Gold, box.Text, room);
+            else
+            {
+                Hud.Text(corner.X + pad, y, top[..gap], Hud.Gold, box.Text, room / 2);
+                Hud.Text(end.X - pad, y, top[gap..].Trim(), Hud.Gold, box.Text, room / 2, 1);
+            }
+            Hud.Text(corner.X + pad, y + row, bottom, Hud.White, box.Text, room);
+        }
+        Hud.End();
+    }
 
     public void DrawSettings()
     {
