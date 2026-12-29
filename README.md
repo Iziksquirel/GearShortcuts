@@ -11,6 +11,8 @@ A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epita
 - Choices are saved on your PC only, for each character, in the plugin's settings folder.
 - The plugin's settings list all gear specific buttons and can turn each of them off.
 
+When you switch weapons, a flash of light shows at your character's hand, with a soft sound. The switches "Weapon switch light" and "Weapon switch sound" are in the plugin's settings, and on the AddOns page if you have the AddOns Menu plugin. To hear a sound of your own instead, put it as `spark.wav` (16-bit PCM) into the plugin's settings folder.
+
 Changing with the weapon and with armor is tested in game.
 
 ## What it changes, and what it doesn't
@@ -28,9 +30,11 @@ Instructions are replaced with `GameMemory.PatchCode` by jumps to blocks written
 
 - **Every frame:** a block notes the worn gear and the shortcuts for the plugin, and puts what the plugin chose into the game's shortcut list.
 - **Shortcuts menu:** blocks note when a shortcut is set, a set is cleared, or Square is pressed. The box is drawn by the game's own functions. While the Custom HUD plugin draws the game's menus, this plugin draws the box itself, in that look.
+- **Spark:** after a weapon switch, the plugin reads where the character's hands are from the model that the game has just drawn, and draws the spark there with the framework's drawing calls. No game code is changed for it.
+- **Sound:** made by the plugin and played with Windows' `PlaySound`, as loud as the game's own effects are set.
 - [`shortcuts.asm`](dev/shortcuts.asm) is the source of the machine code in `ShortcutCode.cs`, and [`build.py`](dev/build.py) assembles it with NASM.
 - [`test_shortcuts.py`](dev/test_shortcuts.py) runs the game's own Shortcuts menu functions with it in an emulator.
-- [`test`](test/Test.cs) checks what decides the buttons, and the saved file: `dotnet run --project test`.
+- [`test`](test/Test.cs) checks what decides the buttons, the saved file, the place of the hands, the spark and its sound: `dotnet run --project test`.
 
 Made for client 0.1.825a. It is added only if the game code it relies on is exactly as in that version. After a game update it does nothing until it is updated, and says so in its settings.
 

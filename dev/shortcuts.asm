@@ -16,6 +16,7 @@ N_SEEN    equ 0x220                     ; the look: character id (10h), worn gea
 N_LIKE    equ 0xA90                     ; 1 = the plugin can draw the box in Custom HUD's look
 N_DRAWN   equ 0xA94                     ; the beat in which the plugin should have drawn it
 N_ALPHA   equ 0xA98                     ; of the popup's window and texts (2 dwords), the menu scale and the screen's shape
+N_MENU    equ 0xAA8                     ; the menu, noted every frame
 S_GEAR    equ 0x10
 S_READY   equ 0x24
 S_POPUP   equ 0x28
@@ -60,6 +61,7 @@ frame:  push rax
         movups [rsp+0x10], xmm1
         mov rbx, [notes]
         inc dword [rbx+N_BEAT]
+        mov [rbx+N_MENU], rdx
         cmp dword [rbx+N_ON], 0
         je .end
         ; everything loaded?

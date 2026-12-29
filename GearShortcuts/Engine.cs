@@ -20,11 +20,15 @@ public sealed class Engine(string folder)
     private readonly Dictionary<(int Button, int Part), Rule> _passed = new();
     private Shortcut[]? _last;
     private bool _unsaved;
+    private int _weapon;
 
     public Book? Book { get; private set; }
 
     /// <summary>What Want gives has changed.</summary>
     public bool Changed { get; set; }
+
+    /// <summary>The player just switched to another weapon; set to false by who has shown it.</summary>
+    public bool Switched { get; set; }
 
     /// <summary>The piece worn at a place, or null while that is not sure.</summary>
     public int? Worn(int part) => _known[part] ? _worn[part] : null;
@@ -41,10 +45,17 @@ public sealed class Engine(string folder)
             Flush();
             Book = new(folder, look.Player);
             Array.Clear(_known);
+            (_weapon, Switched) = (0, false);
             Array.Fill(_next, -1);
             _passed.Clear();
             _last = null;
             Changed = true;
+        }
+        // Shown at once: the list of gear can lack a piece for a moment, but it never has a wrong one.
+        if (look.Gear[0] != 0 && look.Gear[0] != _weapon)
+        {
+            if (_weapon != 0) Switched = true;
+            _weapon = look.Gear[0];
         }
         for (var p = 0; p < Gear.Parts; p++)
         {
@@ -101,6 +112,8 @@ public sealed class Engine(string folder)
         }
     }
 
+    private static string More(int count) => $" and {count} more";
+
     public void Remove(int button)
     {
         if (Book?.Rules.Remove(button) == true) Changed = _unsaved = true;
@@ -133,10 +146,10 @@ public sealed class Engine(string folder)
         for (var i = 0; i < with.Count; i++)
         {
             var add = (i > 0 ? ", " : "") + $"{Gear.Name(with[i].Gear)}: {with[i].Name}";
-            var rest = i + 1 < with.Count ? $" +{with.Count - i - 1}" : "";
+            var rest = i + 1 < with.Count ? More(with.Count - i - 1) : "";
             if (bottom.Length + add.Length + rest.Length > Page.Width)
             {
-                bottom = i > 0 ? bottom + $" +{with.Count - i}" : add[..Page.Width];
+                bottom = i > 0 ? bottom + More(with.Count - i) : add[..Page.Width];
                 break;
             }
             bottom += add;

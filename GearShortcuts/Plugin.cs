@@ -1,8 +1,15 @@
 using System.Numerics;
+using AddOnsMenuEntry;
 using ChaosGate;
 using Hud = HudLook.Look;
 
 namespace GearShortcuts;
+
+public sealed class Config
+{
+    public bool Spark { get; set; } = true;
+    public bool Sound { get; set; } = true;
+}
 
 public sealed class Plugin : IChaosPlugin
 {
@@ -15,6 +22,15 @@ public sealed class Plugin : IChaosPlugin
     private (int, string, string)? _shown;
     private bool _tried;
 
+    // The spark: when it started or 0, since when it waits for the hands or 0, and where they are
+    private Config _config = new();
+    private AddOnsEntry? _entry;
+    private Hands _hands = null!;
+    private SparkSound? _sound;
+    private double _asked, _started;
+    private readonly List<Vector3> _places = new();
+    private string _found = "";
+
     public bool HasSettings => true;
 
     public void Initialize(PluginContext context)
@@ -22,12 +38,26 @@ public sealed class Plugin : IChaosPlugin
         _ctx = context;
         Directory.CreateDirectory(_ctx.ConfigDirectory);
         _engine = new(_ctx.ConfigDirectory);
+        _sound = new(_ctx.ConfigDirectory);
+        _config = _ctx.LoadConfig<Config>();
+        _hands = new((at, into) => _ctx.Memory.ReadBytes(at, into));
+        _entry = new AddOnsEntry("GearShortcuts", Title, () =>
+        [
+            $"Weapon switch light\t{AddOnsEntry.OnOff(_config.Spark)}\tA flash at your hand when you switch weapons",
+            $"Weapon switch sound\t{AddOnsEntry.OnOff(_config.Sound)}\tA soft sound when you switch weapons",
+        ], (row, _) =>
+        {
+            if (row == 0) _config.Spark = !_config.Spark; else _config.Sound = !_config.Sound;
+            Save();
+        });
         _ctx.Update += OnUpdate;
     }
 
     public void Dispose()
     {
         _ctx.Update -= OnUpdate;
+        _entry?.Dispose();
+        _sound?.Dispose();
         _engine.Flush();
         _game.Dispose();
     }
@@ -63,6 +93,7 @@ public sealed class Plugin : IChaosPlugin
                 _game.Show(look.Button, top, bottom);
             }
         }
+        FollowHands();
         if (_problem == _engine.Book?.Problem) return;
         _problem = _engine.Book?.Problem;
         if (_problem == null) return;
@@ -70,10 +101,72 @@ public sealed class Plugin : IChaosPlugin
         _ctx.Notify(Title, _problem, NotifyKind.Error);
     }
 
-    /// <summary>The box in Custom HUD's look, only while Custom HUD draws the Shortcuts page. Without it the game draws the box.</summary>
+    /// <summary>After a weapon switch: waits a moment for the hands, starts the spark and keeps it at them.</summary>
+    private void FollowHands()
+    {
+        var now = _ctx.Game.Time;
+        if (_engine.Switched)
+        {
+            _engine.Switched = false;
+            if (_config.Sound) _sound?.Play();
+            if (!_config.Spark) return;
+            (_asked, _started) = (now, 0);
+            _places.Clear();
+        }
+        if (_asked == 0) return;
+        if (now - _asked > Spark.Length + 0.3 || !_hands.Update(_game.MenuNow(now)))
+        {
+            (_asked, _started) = (0, 0);
+            return;
+        }
+        if (_hands.Places.Count > 0)
+        {
+            _places.Clear();
+            _places.AddRange(_hands.Places);
+        }
+        if (_started != 0 || (_places.Count == 0 && now - _asked < 0.15)) return;
+        _started = now;
+        if (_found != _hands.Note) _ctx.Log.Info($"Spark: {_found = _hands.Note}");
+    }
+
+    private void DrawSpark()
+    {
+        if (_started == 0) return;
+        var now = _ctx.Game.Time;
+        var age = (float)(now - _started);
+        if (age >= Spark.Length) return;
+        if (Hud.Begin("gearshortcuts-spark", _hands.Wide, 1, now))
+        {
+            var unit = Vector2.Distance(Hud.At(0, 0), Hud.At(0, 448)) / 448;
+            void At(Vector3 place, int seed)
+            {
+                if (_hands.OnCanvas(place) is not var (at, size)) return;
+                Spark.Draw(Hud.At(at.X, at.Y), unit * Math.Clamp(size, 0.25f, 2.5f), age, seed, (points, colour) => ChaosGate.Draw.Polygon(points, colour));
+            }
+            var number = (int)(_started * 1000);
+            foreach (var place in _places) At(place, number++);
+            if (_places.Count == 0) At(_hands.Guess(), number);
+        }
+        Hud.End();
+    }
+
+    private void Save()
+    {
+        try { _ctx.SaveConfig(_config); }
+        catch (Exception e) { _ctx.Log.Error(e, "The options could not be saved"); }
+    }
+
     public void Draw()
     {
-        if (!_game.Added || _shown is not var (_, top, bottom) || !Hud.Shared || _game.Box(_ctx.Game.Time) is not { } box) return;
+        if (!_game.Added) return;
+        DrawSpark();
+        DrawBox();
+    }
+
+    /// <summary>The box in Custom HUD's look, only while Custom HUD draws the Shortcuts page. Without it the game draws the box.</summary>
+    private void DrawBox()
+    {
+        if (_shown is not var (_, top, bottom) || !Hud.Shared || _game.Box(_ctx.Game.Time) is not { } box) return;
         if (Hud.Begin("gearshortcuts-box", box.Wide, box.Scale, _ctx.Game.Time))
         {
             Vector2 corner = Hud.At(4, 88), end = Hud.At(508, 88);          // as wide as Custom HUD's page, where that page starts
@@ -100,6 +193,12 @@ public sealed class Plugin : IChaosPlugin
         if (_problem != null) Ui.TextWrapped(_problem);
         Ui.TextWrapped("In the game's Shortcuts menu, pick a button and press Square: it now changes with your weapon. Press Square again for head, body, hands, feet or off.");
         Ui.TextWrapped("Then set the button as usual, once with each piece of gear. With a piece that you have not set it for, it stays as it was.");
+        var (spark, sound) = (_config.Spark, _config.Sound);
+        if (Ui.Checkbox("Weapon switch light: a flash at your hand", ref spark) | Ui.Checkbox("Weapon switch sound", ref sound))
+        {
+            (_config.Spark, _config.Sound) = (spark, sound);
+            Save();
+        }
         if (_engine.Book is not { } book) return;
         int? remove = null;
         foreach (var (button, rule) in book.Rules)

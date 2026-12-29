@@ -17,7 +17,7 @@ internal sealed unsafe class Shortcuts : IDisposable
     private const string NotesKey = "ChaosGate.GearShortcuts.Notes";
 
     // The notes, as in dev/shortcuts.asm
-    private const int WantNote = 0, PageNote = 8, On = 0x10, New = 0x14, Beat = 0x18, Events = 0x1C, Queue = 0x20, Seen = 0x220, Like = 0xA90, Drawn = 0xA94, Alphas = 0xA98, NotesSize = 0xB00;
+    private const int WantNote = 0, PageNote = 8, On = 0x10, New = 0x14, Beat = 0x18, Events = 0x1C, Queue = 0x20, Seen = 0x220, Like = 0xA90, Drawn = 0xA94, Alphas = 0xA98, Menu = 0xAA8, NotesSize = 0xB00;
 
     // The table at the end of the blocks: 0 = the notes, else a game address
     private static readonly long[] Table =
@@ -61,6 +61,7 @@ internal sealed unsafe class Shortcuts : IDisposable
         _events = Get(Events);
         Set(New, 0);
         Set(Like, 0);
+        SetPointer(Menu, 0);
         Set(Drawn, Get(Beat) - 2);
 
         var blocks = (byte[])ShortcutCode.Code.Clone();
@@ -92,12 +93,20 @@ internal sealed unsafe class Shortcuts : IDisposable
     /// <summary>The plugin should draw the box now: how visible its frame and texts are (0 to 1), the menu scale, and if the screen is wide.</summary>
     public (float Frame, float Text, float Scale, bool Wide)? Box(double now)
     {
-        var beat = Get(Beat);
-        if (beat != _beat) (_beat, _beatAt) = (beat, now);
-        if (beat - Get(Drawn) is < 0 or > 1 || now - _beatAt > 0.3) return null;
+        if (!Running(now) || _beat - Get(Drawn) is < 0 or > 1) return null;
         static float Part(int a) => Math.Clamp(a, 0, 0x80) / 128f;
         var frame = Part(Get(Alphas));
         return (frame, Math.Min(frame, Part(Get(Alphas + 4))), BitConverter.Int32BitsToSingle(Get(Alphas + 8)), Get(Alphas + 12) != 0);
+    }
+
+    /// <summary>The game's menu object, or 0 while the game has no frames with a character.</summary>
+    public nint MenuNow(double now) => Running(now) ? *(nint*)(_notes + Menu) : 0;
+
+    private bool Running(double now)
+    {
+        var beat = Get(Beat);
+        if (beat != _beat) (_beat, _beatAt) = (beat, now);
+        return now - _beatAt <= 0.3;
     }
 
     private int Get(int note) => Volatile.Read(ref *(int*)(_notes + note));

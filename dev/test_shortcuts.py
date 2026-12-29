@@ -221,4 +221,5 @@ eq(like(1),([],77,(0x60,0x40,1.25,1)))
 for a in (dict(st=0),dict(slot=4),dict(alpha=0)): eq(like(1,**a)[:2],([],5))
 log,at,_=like(0); eq(at,5); eq(log[-1][0],'window')
 B.u.mem_write(TABLE+4*6,bytes(A0)); log,at,_=like(1); eq(at,5); eq([b for b in log if b[0]=='text'][0][3],'Changes with: Weapon')      # its menus are off: the game's look
+setup(B,0); inv(B,gear); frame(B); eq(B.q(NOTES+0xAA8),MENU)
 print(n,'checks passed; box',sorted({(a[0],a[2]) for a in q}))
