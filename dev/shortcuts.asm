@@ -5,7 +5,7 @@
 bits 64
 default rel
 ; --- the notes, shared with the plugin (src/Shortcuts.cs) ---
-N_WANT    equ 0x00                      ; what the buttons should hold, or 0: a character's id (10h), then 96 times 18h bytes: 1 if set, 0, shortcut (16h)
+N_WANT    equ 0x00                      ; what the buttons should hold, or 0: a character's id (10h), count, then the pairs of gear and button at W_FIRST
 N_PAGE    equ 0x08                      ; the box, or 0
 N_ON      equ 0x10                      ; 1 while the plugin is on
 N_LOOK    equ 0x14                      ; 1 = the look below is new, set to 0 by the plugin when it has read it
@@ -17,6 +17,14 @@ N_LIKE    equ 0xA90                     ; 1 = the plugin can draw the box in Cus
 N_DRAWN   equ 0xA94                     ; the beat in which the plugin should have drawn it
 N_ALPHA   equ 0xA98                     ; of the popup's window and texts (2 dwords), the menu scale and the screen's shape
 N_MENU    equ 0xAA8                     ; the menu, noted every frame
+N_WORN    equ 0xAB0                     ; the worn gear as last seen (5 dwords)
+W_COUNT   equ 0x10
+W_FIRST   equ 0x20
+W_SIZE    equ 0x28                      ; each: 1 or 0 if out of date, place of the gear, the gear, button, shortcut (16h)
+W_PART    equ 0x04
+W_GEAR    equ 0x08
+W_BUTTON  equ 0x0C
+W_HOLDS   equ 0x10
 S_GEAR    equ 0x10
 S_READY   equ 0x24
 S_POPUP   equ 0x28
@@ -43,7 +51,7 @@ SCALE     equ 0x5198
 WIDE      equ 0x5379
 HUD_EXIT  equ 0x1406BF800-0x143573768   ; what Custom HUD puts in the table for a page that it draws itself
 
-        dd frame, commit, clear, popup, draw, table - $$        ; offsets for the plugin
+        dd frame, commit, clear, popup, draw, gear, table - $$        ; offsets for the plugin
         align 16
 ; Every frame, before the game looks at the buttons. rdx = menu
 frame:  push rax
@@ -64,73 +72,20 @@ frame:  push rax
         mov [rbx+N_MENU], rdx
         cmp dword [rbx+N_ON], 0
         je .end
-        ; everything loaded?
-        xor r11d, r11d
-        cmp byte [rdx+HASID], 1
-        jne .look
-        test byte [rdx+LEVELOK], 1
-        jz .look
-        cmp byte [rdx+LOADED], 1
-        jne .look
-        cmp qword [rdx+INVCAP], -1
-        je .look
-        mov r11d, 1
-        ; put in what the plugin wants, for this character only
-        mov rsi, [rbx+N_WANT]
-        test rsi, rsi
-        jz .look
-        mov rax, [rsi]
-        cmp rax, [rdx+ID]
-        jne .look
-        mov rax, [rsi+8]
-        cmp rax, [rdx+ID+8]
-        jne .look
-        add rsi, 0x10
-        lea rdi, [rdx+LIST]
-        mov ecx, 96
-.put:   cmp byte [rsi], 0
-        je .next
-        movups xmm0, [rsi+2]
-        mov rax, [rsi+2+0x0E]
-        movups [rdi], xmm0
-        mov [rdi+0x0E], rax
-.next:  add rsi, 0x18
-        add rdi, 0x16
-        dec ecx
-        jnz .put
+        call put
 .look:  cmp dword [rbx+N_LOOK], 0
         jne .end                        ; the plugin has not read the last one yet
         movups xmm0, [rdx+ID]
         movups [rbx+N_SEEN], xmm0
-        xor eax, eax
-        mov [rbx+N_SEEN+S_GEAR], rax
-        mov [rbx+N_SEEN+S_GEAR+8], rax
+        movups xmm0, [rbx+N_WORN]
+        movups [rbx+N_SEEN+S_GEAR], xmm0
+        mov eax, [rbx+N_WORN+16]
         mov [rbx+N_SEEN+S_GEAR+16], eax
         mov [rbx+N_SEEN+S_READY], r11d
-        mov [rbx+N_SEEN+S_POPUP], eax
+        mov dword [rbx+N_SEEN+S_POPUP], 0
         test r11d, r11d
         jz .done
-        ; worn gear: category (0 to 5 weapon, 6 head, 7 body, 8 hands, 9 feet) and number
-        mov rsi, [rdx+INV]
-        mov rcx, [rdx+INV+8]
-.item:  sub rcx, 1
-        jc .worn
-        cmp byte [rsi+0x40], 0
-        jne .other
-        movzx eax, byte [rsi+0x99]
-        cmp eax, 9
-        ja .other
-        mov r8d, eax
-        sub r8d, 5
-        jnc .part
-        xor r8d, r8d
-.part:  shl eax, 16
-        mov ax, [rsi+0x86]
-        or eax, 0x1000000               ; so that it is never 0
-        mov [rbx+r8*4+N_SEEN+S_GEAR], eax
-.other: add rsi, 0xA0
-        jmp .item
-.worn:  xor eax, eax
+        xor eax, eax
         cmp byte [rdx+0x5384], 8
         jne .list
         cmp byte [rdx+STATE], 1
@@ -159,6 +114,127 @@ frame:  push rax
         mov rdi, rdx
         mov rsi, rcx
         jmp [frame_back]
+
+; The server's list of the player's gear and usable skills has just been put into the menu, both at once. The buttons follow
+; right here, so that no picture has the new weapon with the old weapon's skills. r13 = menu
+gear:   mov [r13+0x2BA0], rax           ; replaced instruction
+        push rax
+        push rcx
+        push rdx
+        push r8
+        push r9
+        push r10
+        push r11
+        push rbx
+        push rsi
+        push rdi
+        sub rsp, 0x20
+        movups [rsp], xmm0
+        mov rbx, [notes]
+        cmp dword [rbx+N_ON], 0
+        je .end
+        mov rdx, r13
+        call put
+.end:   movups xmm0, [rsp]
+        add rsp, 0x20
+        pop rdi
+        pop rsi
+        pop rbx
+        pop r11
+        pop r10
+        pop r9
+        pop r8
+        pop rdx
+        pop rcx
+        pop rax
+        jmp [gear_back]
+
+; Notes the worn gear and puts in what the plugin wants with it, for this character only. rdx = menu, rbx = notes.
+; Gives r11d = 1 if everything is loaded. Uses rax, rcx, rsi, rdi, r8 to r10 and xmm0
+put:    xor r11d, r11d
+        xor eax, eax
+        mov [rbx+N_WORN], rax
+        mov [rbx+N_WORN+8], rax
+        mov [rbx+N_WORN+16], eax
+        cmp byte [rdx+HASID], 1
+        jne .out
+        test byte [rdx+LEVELOK], 1
+        jz .out
+        cmp byte [rdx+LOADED], 1
+        jne .out
+        cmp qword [rdx+INVCAP], -1
+        je .out
+        mov r11d, 1
+        ; worn gear: category (0 to 5 weapon, 6 head, 7 body, 8 hands, 9 feet) and number
+        mov rsi, [rdx+INV]
+        mov rcx, [rdx+INV+8]
+.item:  sub rcx, 1
+        jc .worn
+        cmp byte [rsi+0x40], 0
+        jne .other
+        movzx eax, byte [rsi+0x99]
+        cmp eax, 9
+        ja .other
+        mov r8d, eax
+        sub r8d, 5
+        jnc .part
+        xor r8d, r8d
+.part:  shl eax, 16
+        mov ax, [rsi+0x86]
+        or eax, 0x1000000               ; so that it is never 0
+        mov [rbx+r8*4+N_WORN], eax
+.other: add rsi, 0xA0
+        jmp .item
+.worn:  mov rsi, [rbx+N_WANT]
+        test rsi, rsi
+        jz .out
+        mov rax, [rsi]
+        cmp rax, [rdx+ID]
+        jne .out
+        mov rax, [rsi+8]
+        cmp rax, [rdx+ID+8]
+        jne .out
+        mov ecx, [rsi+W_COUNT]
+        add rsi, W_FIRST
+.next:  sub ecx, 1
+        jc .out
+        cmp dword [rsi], 0
+        je .skip
+        mov eax, [rsi+W_PART]
+        mov eax, [rbx+rax*4+N_WORN]
+        cmp eax, [rsi+W_GEAR]
+        jne .skip
+        imul edi, [rsi+W_BUTTON], 0x16
+        lea rdi, [rdx+rdi+LIST]
+        movups xmm0, [rsi+W_HOLDS]
+        mov rax, [rsi+W_HOLDS+0x0E]
+        movups [rdi], xmm0
+        mov [rdi+0x0E], rax
+.skip:  add rsi, W_SIZE
+        jmp .next
+.out:   ret
+
+; What the plugin wanted for some buttons is out of date. r11d = the first one, r10d = how many. Uses r9 and r10
+forget: push rcx
+        push rax
+        mov r9, [notes]
+        mov r9, [r9+N_WANT]
+        test r9, r9
+        jz .out
+        mov ecx, [r9+W_COUNT]
+        add r9, W_FIRST
+.next:  sub ecx, 1
+        jc .out
+        mov eax, [r9+W_BUTTON]
+        sub eax, r11d
+        cmp eax, r10d
+        jae .skip
+        mov dword [r9], 0
+.skip:  add r9, W_SIZE
+        jmp .next
+.out:   pop rax
+        pop rcx
+        ret
 
 ; Notes an event down. r10d = kind, r11d = button, r9 = shortcut or 0. Uses r9 to r11 and xmm5
 event:  push rax
@@ -193,13 +269,9 @@ commit: cmp eax, 0x60
         mov r11d, eax
         mov r9, rdx
         call event
-        mov r9, [notes]                 ; what the plugin wanted there is out of date
-        mov r9, [r9+N_WANT]
-        test r9, r9
-        jz .end
-        lea r10, [rax+rax*2]
-        mov byte [r9+r10*8+0x10], 0
-.end:   pop r11
+        mov r10d, 1
+        call forget
+        pop r11
         pop r10
         pop r9
         jmp [commit_back]
@@ -215,18 +287,9 @@ clear:  cmp rax, 0x60
         mov r11d, eax
         xor r9d, r9d
         call event
-        mov r9, [notes]
-        mov r9, [r9+N_WANT]
-        test r9, r9
-        jz .end
-        lea r10, [rax+rax*2]
-        lea r9, [r9+r10*8+0x10]
         mov r10d, 32
-.next:  mov byte [r9], 0
-        add r9, 0x18
-        dec r10d
-        jnz .next
-.end:   pop r11
+        call forget
+        pop r11
         pop r10
         pop r9
         jmp [clear_back]
@@ -500,3 +563,4 @@ clear_back:     dq 0
 clear_bad:      dq 0
 popup_back:     dq 0
 draw_back:      dq 0
+gear_back:      dq 0

@@ -28,7 +28,7 @@ Changing with the weapon and with armor is tested in game.
 
 Instructions are replaced with `GameMemory.PatchCode` by jumps to blocks written with `GameMemory.WriteCodeCave`. Turning the plugin off restores all of them. No game files are changed.
 
-- **Every frame:** a block notes the worn gear and the shortcuts for the plugin, and puts what the plugin chose into the game's shortcut list.
+- **Every frame, and when new gear arrives from the server:** a block notes the worn gear and the shortcuts for the plugin, and puts the player's choices for that gear into the game's shortcut list.
 - **Shortcuts menu:** blocks note when a shortcut is set, a set is cleared, or Square is pressed. The box is drawn by the game's own functions. While the Custom HUD plugin draws the game's menus, this plugin draws the box itself, in that look.
 - **Spark:** after a weapon switch, the plugin reads where the character's hands are from the model that the game has just drawn, and draws the spark there with the framework's drawing calls. No game code is changed for it.
 - **Sound:** made by the plugin and played with Windows' `PlaySound`, as loud as the game's own effects are set.

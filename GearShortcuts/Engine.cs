@@ -8,11 +8,14 @@ public readonly record struct Event(What What, int Button, Shortcut Shortcut);
 /// <summary>How things stand in the game. Without Ready only the player is sure.</summary>
 public sealed record Look(Guid Player, bool Ready, int[] Gear, bool Popup, int Button, Shortcut[] Buttons);
 
+/// <summary>What a button should hold with a piece of gear at a place.</summary>
+public readonly record struct Wanted(int Part, int Gear, int Button, Shortcut Holds);
+
 /// <summary>Decides what each gear specific button should hold. It never uses one.</summary>
 public sealed class Engine(string folder)
 {
-    // The list of gear can be incomplete for a moment, so a change has to last. An empty place is less likely to be real.
-    public const double Settle = 0.2, SettleEmpty = 1.0;
+    // The list of gear can lack a piece for a moment, but never has a wrong one: only an empty place has to last to count.
+    public const double SettleEmpty = 1.0;
 
     private readonly int[] _worn = new int[Gear.Parts], _next = new int[Gear.Parts];
     private readonly bool[] _known = new bool[Gear.Parts];
@@ -51,7 +54,6 @@ public sealed class Engine(string folder)
             _last = null;
             Changed = true;
         }
-        // Shown at once: the list of gear can lack a piece for a moment, but it never has a wrong one.
         if (look.Gear[0] != 0 && look.Gear[0] != _weapon)
         {
             if (_weapon != 0) Switched = true;
@@ -65,7 +67,7 @@ public sealed class Engine(string folder)
                 _next[p] = gear;
                 _since[p] = now;
             }
-            if ((_known[p] && _worn[p] == gear) || now - _since[p] < (gear == 0 ? SettleEmpty : Settle)) continue;
+            if ((_known[p] && _worn[p] == gear) || (gear == 0 && now - _since[p] < SettleEmpty)) continue;
             if (_known[p]) Keep(p);
             _worn[p] = gear;
             _known[p] = Changed = true;
@@ -125,9 +127,12 @@ public sealed class Engine(string folder)
         _unsaved = false;
     }
 
-    /// <summary>What a button should hold now, or null to leave it alone.</summary>
-    public Shortcut? Want(int button) =>
-        Book != null && Book.Rules.TryGetValue(button, out var r) && _known[r.Part] && r.With.TryGetValue(_worn[r.Part], out var s) ? s : null;
+    /// <summary>What the buttons should hold with each piece of gear. With an empty place only while it is sure to be empty.</summary>
+    public List<Wanted> Want() => Book == null ? [] :
+        (from r in Book.Rules
+         from w in r.Value.With
+         where w.Key != 0 || Worn(r.Value.Part) == 0
+         select new Wanted(r.Value.Part, w.Key, r.Key, w.Value)).ToList();
 
     /// <summary>The two lines above the popup for a button.</summary>
     public (string Top, string Bottom) Lines(int button)

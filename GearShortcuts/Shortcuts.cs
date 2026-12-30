@@ -23,11 +23,11 @@ internal sealed unsafe class Shortcuts : IDisposable
     private static readonly long[] Table =
     [
         0, 0x1406A4450, 0x140C0EBC0, 0x141522958, 0x141522960, 0x140703D60, 0x1407EC800, 0x14074EE70, 0x1406127F0, 0x1407F4C70,
-        0x1406A5A8F, 0x1406FDF1A, 0x1406FE020, 0x140701A3B, 0x140701D61, 0x140701310, 0x1406BAC2F,
+        0x1406A5A8F, 0x1406FDF1A, 0x1406FE020, 0x140701A3B, 0x140701D61, 0x140701310, 0x1406BAC2F, 0x1406B084F,
     ];
 
     // Which block goes where, in the order they are put in: Square, which starts everything, comes last
-    private static readonly (int Block, long At)[] Places = [(0, 0x1406A5A89), (1, 0x1406FDF12), (2, 0x140701A31), (4, 0x1406BAC28), (3, 0x140701309)];
+    private static readonly (int Block, long At)[] Places = [(0, 0x1406A5A89), (1, 0x1406FDF12), (2, 0x140701A31), (4, 0x1406BAC28), (5, 0x1406B0848), (3, 0x140701309)];
 
     private readonly List<CodePatch> _patches = new();
     private readonly Queue<nint> _old = new();
@@ -151,17 +151,22 @@ internal sealed unsafe class Shortcuts : IDisposable
         return look;
     }
 
-    /// <summary>What the game's list should hold for this character; null leaves a button alone.</summary>
-    public void Want(Guid player, Func<int, Shortcut?> want)
+    /// <summary>What the game's list should hold for this character with each piece of gear. The blocks pick the ones for the worn gear.</summary>
+    public void Want(Guid player, IReadOnlyCollection<Wanted> all)
     {
-        var memory = (byte*)NativeMemory.AllocZeroed(0x10 + Book.Buttons * 0x18);
+        const int first = 0x20, size = 0x28;
+        var memory = (byte*)NativeMemory.AllocZeroed((nuint)(first + all.Count * size));
         player.TryWriteBytes(new Span<byte>(memory, 16));
-        for (var i = 0; i < Book.Buttons; i++)
+        *(int*)(memory + 0x10) = all.Count;
+        var to = memory + first;
+        foreach (var w in all)
         {
-            if (want(i) is not { } s) continue;
-            var to = memory + 0x10 + i * 0x18;
-            to[0] = 1;
-            s.Data.CopyTo(new Span<byte>(to + 2, Shortcut.Size));
+            *(int*)to = 1;
+            *(int*)(to + 4) = w.Part;
+            *(int*)(to + 8) = w.Gear;
+            *(int*)(to + 12) = w.Button;
+            w.Holds.Data.CopyTo(new Span<byte>(to + 16, Shortcut.Size));
+            to += size;
         }
         Replace(WantNote, (nint)memory);
     }

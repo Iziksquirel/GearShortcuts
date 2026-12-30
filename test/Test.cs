@@ -20,7 +20,7 @@ double now = 0;
 var popup = false;
 var player = me;
 var e = new Engine(folder);
-void Frames(double s) { for (var t = 0.0; t < s; t += 0.05) { now += 0.05; for (var i = 0; i < 96; i++) if (e.Want(i) is { } w && e.Book!.Player == player) list[i] = w; e.Seen(new(player, true, [.. gear], popup, 2, [.. list]), now); } }
+void Frames(double s) { for (var t = 0.0; t < s; t += 0.05) { now += 0.05; foreach (var w in e.Want()) if (gear[w.Part] == w.Gear && e.Book!.Player == player) list[w.Button] = w.Holds; e.Seen(new(player, true, [.. gear], popup, 2, [.. list]), now); } }
 void Put(int b, Shortcut s) { list[b] = s; e.Did(new(What.Set, b, s)); Frames(0.1); }
 void Square(int b) { popup = true; Frames(0.1); e.Did(new(What.Square, b, none)); Frames(0.1); }
 void Wear(int part, int g) { gear[part] = g; Frames(1.2); }
@@ -36,7 +36,7 @@ Wear(0, sorcery); Eq(list[2], axel); Eq(e.Lines(2).Bottom, "Sorcery's Axe: Axel 
 Put(2, ani); Eq(list[2], ani); Wear(0, hatchet); Eq(list[2], axel); Wear(0, sorcery); Eq(list[2], ani); Eq(list[3].Name, "Health Drink");
 Eq(e.Lines(2).Bottom, "Sorcery's Axe: Ani Basher, Hatchet: Axel Pain");
 Wear(1, cap); Eq(list[2], ani);                                       // other places don't matter
-gear[0] = hatchet; Frames(0.1); gear[0] = sorcery; Frames(0.3); Eq(list[2], ani);      // too short to count
+gear[0] = hatchet; Frames(0.05); Eq(list[2], axel); gear[0] = sorcery; Frames(0.05); Eq(list[2], ani);      // at once
 gear[0] = 0; Frames(0.5); Eq(e.Worn(0), sorcery); gear[0] = sorcery; Frames(0.3);
 Wear(0, 0x103000B); Eq(list[2], ani); Eq(e.Lines(2).Bottom.StartsWith("Earth Axe: Ani Basher"), true); Wear(0, hatchet); Eq(list[2], axel);
 Put(2, none); Wear(0, sorcery); Eq(list[2], ani); Wear(0, hatchet); Eq(list[2].Empty, true); Put(2, axel);
@@ -49,7 +49,7 @@ player = Guid.NewGuid(); Start(); list[2] = Skill(5); gear[0] = sorcery; Frames(
 player = me; Start(); Frames(2); Eq(list[2], ani);
 // round all places and back: nothing lost; closing the popup makes it final
 foreach (var p in new[] { "Head", "Body", "Hands", "Feet" }) { Square(2); Eq(e.Lines(2).Top.StartsWith("Changes with: " + p), true); }
-Eq(e.Lines(2).Top.EndsWith("off"), true); Square(2); Eq(e.Lines(2).Top.StartsWith("Square:"), true); Eq(e.Want(2), null); Square(2); Eq(e.Lines(2).Bottom.Contains("Hatchet: Axel Pain"), true);
+Eq(e.Lines(2).Top.EndsWith("off"), true); Square(2); Eq(e.Lines(2).Top.StartsWith("Square:"), true); Eq(e.Want().Any(w => w.Button == 2), false); Square(2); Eq(e.Lines(2).Bottom.Contains("Hatchet: Axel Pain"), true);
 for (var i = 0; i < 5; i++) Square(2); popup = false; Frames(0.2); Square(2); Eq(e.Lines(2).Bottom, "Sorcery's Axe: Ani Basher"); popup = false; Frames(0.2);
 // a followed head piece
 Square(5); Square(5); popup = false; Frames(0.1); Put(5, Say("cap")); Wear(1, bandana); Put(5, Say("bandana")); Wear(1, cap); Eq(list[5].Name, "\"cap\"");

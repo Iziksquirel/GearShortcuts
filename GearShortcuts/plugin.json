@@ -2,7 +2,7 @@
   "InternalName": "GearShortcuts",
   "Name": "Gear Specific Shortcuts",
   "Author": "Izik",
-  "Version": "1.2.0",
+  "Version": "1.2.1",
   "Description": "Lets a shortcut button hold something else with other gear: Axel Pain with a Hatchet, Ani Basher with a Sorcery's Axe. Pick a button in the game's Shortcuts menu, press Square, and set the button once with each piece of gear. You still press the button for every skill.",
   "Assembly": "GearShortcuts.dll",
   "Tags": [
@@ -11,5 +11,5 @@
     "skills"
   ],
   "ApiLevel": 18,
-  "Changelog": "1.2.0: a flash of light at your hand with a soft sound when you switch weapons. Both can be turned off. The box now says \"and 1 more\" instead of \"+1\"."
+  "Changelog": "1.2.1: when you switch gear, the new shortcuts are there at once. The old ones no longer show greyed out for a moment."
 }

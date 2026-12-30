@@ -82,7 +82,7 @@ public sealed class Plugin : IChaosPlugin
         if (_engine.Changed && _engine.Book is { } book)
         {
             _engine.Changed = false;
-            _game.Want(book.Player, _engine.Want);
+            _game.Want(book.Player, _engine.Want());
         }
         if (look is { Ready: true, Popup: true })
         {

@@ -87,11 +87,11 @@ h=dirname(abspath(__file__)); src=open(join(h,'../GearShortcuts/Shortcuts.cs')).
 CODE=bytearray(int(x,16) for x in re.findall(r'0x([0-9A-F]{2})\b',gen[:gen.index('What the game')]))
 T=[int(x,0) for x in re.findall(r'0x[0-9A-F]+|\b0\b',src[src.index('long[] Table'):].split('];')[0])]
 P=[(int(a),int(x,16)) for a,x in re.findall(r'\((\d), 0x([0-9A-F]+)\)',src)]
-assert len(T)==17 and len(P)==5
-off=struct.unpack('<6I',CODE[:24])
+assert len(T)==18 and len(P)==6
+off=struct.unpack('<7I',CODE[:28])
 def patch(e):
     b=bytearray(CODE)
-    for i,a in enumerate(T): struct.pack_into('<Q',b,off[5]+8*i,a or NOTES)
+    for i,a in enumerate(T): struct.pack_into('<Q',b,off[6]+8*i,a or NOTES)
     e.u.mem_write(CAVE,bytes(b))
     for k,a in P:
         assert a//8==(a+4)//8
@@ -124,9 +124,10 @@ def inv(e,items):
     for i,(worn,part,cat,num) in enumerate(items):
         a=OUT+0x20000+0xa0*i; e.b(a+0x40,0 if worn else 2); e.b(a+0x41,part); e.b(a+0x99,cat); e.w(a+0x86,num)
 def want(e,w,pid=PID):
-    x=bytearray(pid)+bytearray(96*24)
-    for s,d in w.items(): x[16+24*s]=1; x[18+24*s:40+24*s]=d
-    e.u.mem_write(WANT,bytes(x)); e.q(NOTES,WANT)
+    x=pid+struct.pack('<4I',len(w),0,0,0)                                                      # button -> shortcut, or a list of (place, gear, button, shortcut)
+    for p,g,s,d in ([(2,0x1070002,s,d) for s,d in w.items()] if isinstance(w,dict) else w): x+=struct.pack('<4I',1,p,g,s)+d+b'\xee\xee'
+    e.u.mem_write(WANT,x); e.q(NOTES,WANT)
+def live(e): return [e.i(WANT+0x2c+0x28*i) for i in range(e.i(WANT+0x10)) if e.i(WANT+0x20+0x28*i)]
 def page(e,slot,lines=('Changes with: Weapon','Hatchet: Axel Pain')):
     x=struct.pack('<IfII',len(lines),0.0,2,slot)
     for i,l in enumerate(lines): e.u.mem_write(PAGE+0x100+0x80*i,l.encode()); x+=struct.pack('<ffIIQ',57,13+20*i,0x808080,len(l),PAGE+0x100+0x80*i)
@@ -158,14 +159,30 @@ setup(B,1,5); inv(B,gear); frame(B); eq(look(B)[5:],(1,1,5))
 for part,cats in ((0,range(6)),(1,[6]),(2,[7]),(3,[8]),(4,[9])):
     for c in cats: setup(B,0); inv(B,[(1,0,c,300)]); frame(B); eq(look(B)[:5],tuple((0x1000000|c<<16|300) if p==part else 0 for p in range(5)))
 setup(B,0); inv(B,[(1,0,c,3) for c in range(10,15)]); frame(B); eq(look(B)[:5],(0,)*5)
+# --- gear and skills arrive from the server: the buttons are right before anything else runs ---
+pairs=[(0,0x1030000,2,skill(96)),(0,0x103001e,2,skill(119)),(0,0x103001e,40,skill(7)),(1,0x1060001,5,skill(8)),(1,0x1060002,5,skill(9)),(4,0,95,skill(10)),(3,0,94,skill(11))]
+def arrive(e):                                                                                 # the end of 0x1406B0740's writes; r13 = menu
+    keep={r:0x5500+i for i,r in enumerate(('RAX','RBX','RCX','RDX','RSI','RDI','R8','R9','R10','R11','R12','R14','R15'))}; sp=STK+0x80000
+    for r,v in (*keep.items(),('R13',MENU),('RBP',STK+0x70000),('RSP',sp)): e.reg(r,v)
+    e.u.mem_write(STK+0x70000-0x20,bytes(range(24))); e.u.reg_write(R['XMM1'],456); e.u.reg_write(R['XMM2'],457); e.u.reg_write(R['XMM3'],458)
+    e.u.emu_start(0x1406B0826,0x1406B0853); return [e.reg(r) for r in (*keep,'R13','RBP','RSP')]+[e.u.reg_read(R['XMM%d'%i]) for i in range(4)]
+for worn,holds in ((0,{2:96}),(0x1e,{2:119,40:7}),(9,{})):
+    for on in (1,0):
+        r=[]
+        for e in (A,B): setup(e,0); inv(e,[(0,0,3,0x1e),(1,0,3,worn),(1,1,6,1),(0,1,6,2),(1,3,9,62)]); want(e,pairs); e.i(NOTES+0x10,on); r.append((arrive(e),bytearray(game(e))))
+        eq(r[0][0],r[1][0]); x=r[0][1]
+        for s,i in ({**holds,5:8,94:11} if on else {}).items(): x[0x38f0+22*s:0x38f0+22*s+22]=skill(i)
+        eq(bytes(x),bytes(r[1][1]),worn,on)
+for f in (lambda e:e.b(MENU+0x5350,77),lambda e:e.b(MENU+0x5346,0),lambda e:e.b(MENU+0x51e8,0),lambda e:e.b(MENU+0x190,0),lambda e:e.q(NOTES,0)):
+    setup(B,0); inv(B,[(1,0,3,0)]); want(B,pairs); f(B); g=B.mem(LIST,96*22); arrive(B); eq(B.mem(LIST,96*22),g)
 # --- the player sets a shortcut ---
 for slot in (0,5,31,32,64,95):
     for k in (0,1,2,3,4,5):
         d=bytes([k])+bytes(range(1,22)); r=[]
         for e in (A,B):
             setup(e,1,slot); e.b(MENU+0x51ea,1); want(e,{s:skill(7) for s in range(96)}); e.u.mem_write(OUT+0x500,d); e.call(0x1406FDEA0,MENU,OUT+0x500); r.append(game(e))
-        eq(r[0],r[1]); eq(B.mem(LIST+22*slot,22),d); eq(events(B),[(1,slot,d)]); eq([s for s in range(96) if not B.b(WANT+16+24*s)],[slot]); eq(events(A),[])
-        if slot>=32: frame(B); eq(B.mem(LIST+22*slot,22),d)                                                     # the old choice doesn't come back
+        eq(r[0],r[1]); eq(B.mem(LIST+22*slot,22),d); eq(events(B),[(1,slot,d)]); eq(live(B),[s for s in range(96) if s!=slot]); eq(events(A),[])
+        if slot>=32: inv(B,gear); frame(B); eq(B.mem(LIST+22*slot,22),d)                                                     # the old choice doesn't come back
 # --- the Shortcuts menu: with every state, row and button it does what it did, and Square is noted ---
 cleared=squares=0
 for st in (0,1,2,3,4,5,6,7):
@@ -183,7 +200,7 @@ for st in (0,1,2,3,4,5,6,7):
                 eq(r[0][0],r[1][0],st,row,held,press); ev=events(B); sq=st==1 and press==0x80 and ready==2
                 eq(r[1][1],([0x11] if sq else [])+r[0][1])
                 if sq: eq(ev,[(3,37,bytes(22))]); squares+=1
-                elif any(k==2 for k,_,_ in ev): eq([x[:2] for x in ev],[(2,32)]); eq([B.b(WANT+16+24*s) for s in range(96)],[1]*32+[0]*32+[1]*32); eq(sum(B.mem(LIST+22*s,1)[0] for s in range(32,64)),0); cleared+=1
+                elif any(k==2 for k,_,_ in ev): eq([x[:2] for x in ev],[(2,32)]); eq(live(B),[*range(32),*range(64,96)]); eq(sum(B.mem(LIST+22*s,1)[0] for s in range(32,64)),0); cleared+=1
                 elif ev: eq([x[0] for x in ev],[1])
                 else: eq(B.mem(LIST,96*22),A.mem(LIST,96*22))
 eq(cleared>0 and squares>0,True)
