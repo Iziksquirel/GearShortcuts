@@ -12,8 +12,8 @@ namespace GearShortcuts;
 /// </summary>
 internal sealed unsafe class Shortcuts : IDisposable
 {
-    private const string MenusSig = "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 07 00 00 48 8D AC 24 80 00 00 00 44 0F 29 BD 80 06 00 00";
-    private const long MenusAt = 0x1406BAB90;        // where that is in 0.1.825a; the other addresses below are too
+    private const string MenusSig = "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 28 07 00 00 48 8D AC 24 80 00 00 00 44 0F 29 BD 90 06 00 00";
+    private const long MenusAt = 0x1406CE140;        // where that is in 0.1.825a; the other addresses below are too
     private const string NotesKey = "ChaosGate.GearShortcuts.Notes";
 
     // The notes, as in dev/shortcuts.asm
@@ -22,12 +22,12 @@ internal sealed unsafe class Shortcuts : IDisposable
     // The table at the end of the blocks: 0 = the notes, else a game address
     private static readonly long[] Table =
     [
-        0, 0x1406A4450, 0x140C0EBC0, 0x141522958, 0x141522960, 0x140703D60, 0x1407EC800, 0x14074EE70, 0x1406127F0, 0x1407F4C70,
-        0x1406A5A8F, 0x1406FDF1A, 0x1406FE020, 0x140701A3B, 0x140701D61, 0x140701310, 0x1406BAC2F, 0x1406B084F,
+        0, 0x1406B79E0, 0x140C30D30, 0x141545990, 0x141545998, 0x140716570, 0x1407DE920, 0x140761680, 0x14062C350, 0x1407FAAE0,
+        0x1406B901F, 0x1407103FA, 0x140710500, 0x14071412B, 0x140714451, 0x140713A00, 0x1406CE1DF, 0x1406C3DFF,
     ];
 
     // Which block goes where, in the order they are put in: Square, which starts everything, comes last
-    private static readonly (int Block, long At)[] Places = [(0, 0x1406A5A89), (1, 0x1406FDF12), (2, 0x140701A31), (4, 0x1406BAC28), (5, 0x1406B0848), (3, 0x140701309)];
+    private static readonly (int Block, long At)[] Places = [(0, 0x1406B9019), (1, 0x1407103F2), (2, 0x140714121), (4, 0x1406CE1D8), (5, 0x1406C3DF8), (3, 0x1407139F9)];
 
     private readonly List<CodePatch> _patches = new();
     private readonly Queue<nint> _old = new();

@@ -49,7 +49,7 @@ HASID     equ 0x5346
 ID        equ 0x5347
 SCALE     equ 0x5198
 WIDE      equ 0x5379
-HUD_EXIT  equ 0x1406BF800-0x143573768   ; what Custom HUD puts in the table for a page that it draws itself
+HUD_EXIT  equ 0x1406D3210-0x143954ED8   ; what Custom HUD puts in the table for a page that it draws itself
 
         dd frame, commit, clear, popup, draw, gear, table - $$        ; offsets for the plugin
         align 16
@@ -341,8 +341,9 @@ free:   push rbx
         pop rbx
         ret
 
-; The Shortcuts menu is about to be drawn: what is drawn first is on top. rbp = the game's frame, rdx and r8 = where to draw
-; This is where the game picks the page to draw: eax = the page, rcx = its row in the table at r9. Custom HUD takes the Shortcuts
+; The Shortcuts menu is about to be drawn: what is drawn first is on top. rbp = the game's frame
+; This is where the game picks the page to draw: eax = the page, rcx = its row in the table at rdx.
+; rsi and r8 = where to draw. Custom HUD takes the Shortcuts
 ; page out of that table and draws its own, so anything later in the game's own page would not be reached.
 V       equ 0x40                        ; the window's parts and look
 I       equ 0xC0                        ; walks over the parts
@@ -361,9 +362,8 @@ draw:   cmp eax, 8
         push r8
         push rax                        ; keeps the stack even
         sub rsp, 0x140
-        mov r12d, [r9+rcx*4]
-        mov rbp, [rbp+0x5D8]
-        mov rsi, rdx
+        mov r12d, [rdx+rcx*4]
+        mov rbp, [rbp+0x5E8]
         mov rbx, r8
         mov rax, [notes]
         mov rdi, [rax+N_PAGE]
@@ -500,8 +500,8 @@ draw:   cmp eax, 8
         pop rbp
         pop r9
         pop rcx
-.game:  movsxd rcx, dword [r9+rcx*4]   ; replaced instructions
-        add rcx, r9
+.game:  movsxd rcx, dword [rdx+rcx*4]   ; replaced instructions
+        add rcx, rdx
         jmp [draw_back]
 
 ; A kind of row: edx = its number, r8d = how often, eax = the pieces it is made of. The caller's [rsp+20h] and on are used.

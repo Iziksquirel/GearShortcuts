@@ -78,8 +78,8 @@ var clip = view * new Matrix4x4(500, 0, 0, 0, 0, 500, 0, 0, 2048, 2048, 1, 1, 0,
 long menu = 0x10000000, parts = 0x20000000, held = 0x30000000;
 void Scene(bool town, float turn, params int[] by)
 {
-    memory.Clear(); var m = new byte[0xC000]; memory[menu] = m; if (town) m[0x7C80] = 2; m[0x5379] = 1;
-    var (p, t, c, o) = town ? (0x6868, 0x6880, 0x7A08, 0x5760) : (0xADF0, 0xAE08, 0xB554, 0x6E10);
+    memory.Clear(); var m = new byte[0xC000]; memory[menu] = m; if (town) m[0x7D08] = 2; m[0x5379] = 1;
+    var (p, t, c, o) = town ? (0x6878, 0x6890, 0x7A90, 0x5760) : (0xADF0, 0xAE08, 0xB554, 0x6E10);
     F(m, p, spot.X, spot.Y, spot.Z); F(m, t, turn); F(m, c, Rows(view)); F(m, c + 0x40, Rows(clip));
     Q(m, o + 0xC8, 32); Q(m, o + 0xD0, parts); Q(m, o + 0xD8, 30); Q(m, o + 0x130, held); Q(m, o + 0x138, by.Length);
     var l = new byte[30 * 0x50]; memory[parts] = l; for (var i = 0; i < 30; i++) { F(l, i * 0x50 + 0x30, i, 0, 70); Q(l, i * 0x50 + 0x44, 1000 + i); }

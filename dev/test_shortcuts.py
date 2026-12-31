@@ -8,20 +8,20 @@ f32=lambda x:struct.unpack('<f',struct.pack('<I',x&0xffffffff))[0]
 M64=(1<<64)-1
 class E:
     def __init__(s,exe=EXE):
-        d=open(exe,'rb').read(); u=s.u=Uc(UC_ARCH_X86,UC_MODE_64); u.mem_map(0x140000000,0x4000000)
-        for v,r,n in ((0x1000,0x400,0x1520a00),(0x1522000,0x1520e00,0x2778800),(0x3c9b000,0x3c99600,0x53400)): u.mem_write(0x140000000+v,d[r:r+n])
+        d=open(exe,'rb').read(); u=s.u=Uc(UC_ARCH_X86,UC_MODE_64); u.mem_map(0x140000000,0x4200000)
+        for v,r,n in ((0x1000,0x400,0x1544000),(0x1545000,0x1544400,0x2b3ce00),(0x4082000,0x4081200,0x53400)): u.mem_write(0x140000000+v,d[r:r+n])
         for a in (NOTES,CAVE,MENU,STK,OUT): u.mem_map(a,0x100000)
         u.mem_map(HEAP,0x8000000)
-        for a,v in ((0x141522958,0x140000100),(0x141522960,0x140000200),(0x141522190,0x140000400),(0x1415222D8,0x140000500)): u.mem_write(a,struct.pack('<Q',v))
+        for a,v in ((0x141545990,0x140000100),(0x141545998,0x140000200),(0x1415451C8,0x140000400),(0x141545310,0x140000500)): u.mem_write(a,struct.pack('<Q',v))
         s.over={}; s.log=[]; s.heap=HEAP
         pe=struct.unpack_from('<I',d,0x3c)[0]; tls=struct.unpack_from('<I',d,pe+24+112+9*8)[0]
         t=struct.unpack('<QQQQII',bytes(u.mem_read(0x140000000+tls,40))); TEB=0x70000000; u.mem_map(TEB,0x100000)
         u.mem_write(TEB+0x58,struct.pack('<Q',TEB+0x1000)); u.mem_write(TEB+0x2000,bytes(u.mem_read(t[0],t[1]-t[0])))
         for i in range(64): u.mem_write(TEB+0x1000+8*i,struct.pack('<Q',TEB+0x2000))
         u.reg_write(UC_X86_REG_GS_BASE,TEB)
-        for a in (0x140000300,0x140C0EBC0,0x140000500,0x1414A61D6,0x1414A61DC,0x1414A61E2,0x1414A61E8,0x1414A6224,0x1414A622A,0x140000100,0x140000200,0x140000400,0x140703D60,0x1407F4C70,0x140469bd0): u.hook_add(UC_HOOK_CODE,s.hook,begin=a,end=a)
+        for a in (0x140000300,0x140C30D30,0x140000500,0x1414C8E16,0x1414C8E1C,0x1414C8E22,0x1414C8E28,0x1414C8E64,0x1414C8E6A,0x140000100,0x140000200,0x140000400,0x140716570,0x1407FAAE0,0x14041b0e0): u.hook_add(UC_HOOK_CODE,s.hook,begin=a,end=a)
         u.hook_add(UC_HOOK_MEM_FETCH_UNMAPPED,lambda u,t,a,n,v,_:print('bad fetch',hex(a),'from',hex(s.q(s.reg('RSP'))&M64)) and False)
-        u.mem_map(0x3c90000,0x60000); u.hook_add(UC_HOOK_CODE,s.imp,begin=0x3c90000,end=0x3cf0000); s.seen=set()
+        u.mem_map(0x4070000,0x60000); u.hook_add(UC_HOOK_CODE,s.imp,begin=0x4070000,end=0x40d0000); s.seen=set()
         s.reset()
     def imp(s,u,a,n,_):
         name=bytes(u.mem_read(0x140000000+a+2,40)).split(b'\0')[0].decode(); s.seen.add(name)
@@ -52,19 +52,19 @@ class E:
     def hook(s,u,a,n,_):
         if a in s.over: s.over[a](s)
         elif a==0x140000300: u.emu_stop()
-        elif a==0x140C0EBC0: s.ret(s.alloc(s.reg('R8')))
-        elif a==0x1414A61E2: u.mem_write(s.reg('RCX'),bytes([s.reg('RDX')&255])*s.reg('R8')); s.ret(s.reg('RCX'))
-        elif a==0x1414A61E8:
+        elif a==0x140C30D30: s.ret(s.alloc(s.reg('R8')))
+        elif a==0x1414C8E22: u.mem_write(s.reg('RCX'),bytes([s.reg('RDX')&255])*s.reg('R8')); s.ret(s.reg('RCX'))
+        elif a==0x1414C8E28:
             n=s.reg('R8'); x,y=bytes(u.mem_read(s.reg('RCX'),n)),bytes(u.mem_read(s.reg('RDX'),n)); s.ret(0 if x==y else (1 if x>y else M64))
-        elif a in (0x1414A6224,0x1414A622A):
-            import math; v=(math.ceil if a==0x1414A6224 else math.floor)(f32(s.reg('XMM0'))); s.ret(); s.u.reg_write(R['XMM0'],struct.unpack('<I',struct.pack('<f',v))[0])
-        elif a in (0x140000500,0x1414A61D6,0x1414A61DC): u.mem_write(s.reg('RCX'),bytes(u.mem_read(s.reg('RDX'),s.reg('R8')))); s.ret(s.reg('RCX'))
+        elif a in (0x1414C8E64,0x1414C8E6A):
+            import math; v=(math.ceil if a==0x1414C8E64 else math.floor)(f32(s.reg('XMM0'))); s.ret(); s.u.reg_write(R['XMM0'],struct.unpack('<I',struct.pack('<f',v))[0])
+        elif a in (0x140000500,0x1414C8E16,0x1414C8E1C): u.mem_write(s.reg('RCX'),bytes(u.mem_read(s.reg('RDX'),s.reg('R8')))); s.ret(s.reg('RCX'))
         elif a==0x140000100: s.ret(1)
         elif a==0x140000200: del s.live[s.reg('R8')]; s.ret(1)
         elif a==0x140000400:
             p,n=s.reg('R8'),s.reg('R9'); o=s.live.pop(p); m=s.alloc(n); u.mem_write(m,bytes(u.mem_read(p,min(o,n)))); s.ret(m)
-        elif a==0x140703D60: s.log.append(('text',f32(s.reg('XMM3')),f32(s.arg(4)),bytes(u.mem_read(s.arg(5),s.arg(6))).decode('utf8','replace'),hex(s.arg(7)&0xffffffff))); s.ret()
-        elif a==0x1407F4C70:
+        elif a==0x140716570: s.log.append(('text',f32(s.reg('XMM3')),f32(s.arg(4)),bytes(u.mem_read(s.arg(5),s.arg(6))).decode('utf8','replace'),hex(s.arg(7)&0xffffffff))); s.ret()
+        elif a==0x1407FAAE0:
             p,c=s.reg('RCX'),s.reg('RDX'); s.log.append(('window',c,[(s.f(p+0x78*i+0x28),s.f(p+0x78*i+0x2c),s.i(p+0x78*i+0x10),hex(s.b(p+0x78*i+0x60))) for i in range(c)])); s.ret()
     def call(s,f,rcx=MENU,rdx=OUT,r8=OUT+0x100,r9=0,stack=()):
         keep={r:0x1111111100+i for i,r in enumerate(('RBX','RSI','RDI','R12','R13','R14','R15','RBP'))}
@@ -100,13 +100,13 @@ def snd(e): e.sounds.append(e.reg('RDX')&0xffffffff); e.ret()
 def both():
     r=[]
     for p in (0,1):
-        e=E(); e.patched=p; e.u.hook_add(UC_HOOK_CODE,e.hook,begin=0x1406A4450,end=0x1406A4450); e.over[0x1406A4450]=snd; e.sounds=[]
-        e.u.hook_add(UC_HOOK_CODE,e.hook,begin=0x14061E450,end=0x14061E450)
+        e=E(); e.patched=p; e.u.hook_add(UC_HOOK_CODE,e.hook,begin=0x1406B79E0,end=0x1406B79E0); e.over[0x1406B79E0]=snd; e.sounds=[]
+        e.u.hook_add(UC_HOOK_CODE,e.hook,begin=0x1406259A0,end=0x1406259A0)
         def names(e): e.log.append(('names',)); e.ret()
-        e.over[0x14061E450]=names
+        e.over[0x1406259A0]=names
         def win(e):
             p,c=e.reg('RCX'),e.reg('RDX'); e.log.append(('window',[(round(e.f(q+0x28),1),round(e.f(q+0x2c),1),round(e.f(q+0x30),1),round(e.f(q+0x34),1),e.i(q+0x5c),e.i(q+0x54)) for q in range(p,p+0x78*c,0x78)],e.arg(6)&0xffff)); e.ret()
-        e.over[0x1407F4C70]=win
+        e.over[0x1407FAAE0]=win
         if p: patch(e)
         r.append(e)
     return r
@@ -139,7 +139,7 @@ def frame(e,**k):                                                               
     for r,v in keep.items(): e.reg(r,v)
     e.u.reg_write(R['XMM0'],123); e.u.reg_write(R['XMM1'],456); sp=STK+0x80000
     for r,v in (('RCX',7),('RDX',MENU),('R8',8),('R9',9),('RSP',sp)): e.reg(r,v)
-    e.u.emu_start(0x1406A5A89,0x1406A5A8F)
+    e.u.emu_start(0x1406B9019,0x1406B901F)
     keep.update(RSI=7,RDI=MENU,RCX=7,RDX=MENU,R8=8,R9=9,RSP=sp)
     for r,v in keep.items(): eq(e.reg(r),v,r)
     eq((e.u.reg_read(R['XMM0']),e.u.reg_read(R['XMM1'])),(123,456))
@@ -161,11 +161,11 @@ for part,cats in ((0,range(6)),(1,[6]),(2,[7]),(3,[8]),(4,[9])):
 setup(B,0); inv(B,[(1,0,c,3) for c in range(10,15)]); frame(B); eq(look(B)[:5],(0,)*5)
 # --- gear and skills arrive from the server: the buttons are right before anything else runs ---
 pairs=[(0,0x1030000,2,skill(96)),(0,0x103001e,2,skill(119)),(0,0x103001e,40,skill(7)),(1,0x1060001,5,skill(8)),(1,0x1060002,5,skill(9)),(4,0,95,skill(10)),(3,0,94,skill(11))]
-def arrive(e):                                                                                 # the end of 0x1406B0740's writes; r13 = menu
+def arrive(e):                                                                                 # the end of 0x1406C3CF0's writes; r13 = menu
     keep={r:0x5500+i for i,r in enumerate(('RAX','RBX','RCX','RDX','RSI','RDI','R8','R9','R10','R11','R12','R14','R15'))}; sp=STK+0x80000
     for r,v in (*keep.items(),('R13',MENU),('RBP',STK+0x70000),('RSP',sp)): e.reg(r,v)
     e.u.mem_write(STK+0x70000-0x20,bytes(range(24))); e.u.reg_write(R['XMM1'],456); e.u.reg_write(R['XMM2'],457); e.u.reg_write(R['XMM3'],458)
-    e.u.emu_start(0x1406B0826,0x1406B0853); return [e.reg(r) for r in (*keep,'R13','RBP','RSP')]+[e.u.reg_read(R['XMM%d'%i]) for i in range(4)]
+    e.u.emu_start(0x1406C3DD6,0x1406C3E03); return [e.reg(r) for r in (*keep,'R13','RBP','RSP')]+[e.u.reg_read(R['XMM%d'%i]) for i in range(4)]
 for worn,holds in ((0,{2:96}),(0x1e,{2:119,40:7}),(9,{})):
     for on in (1,0):
         r=[]
@@ -180,7 +180,7 @@ for slot in (0,5,31,32,64,95):
     for k in (0,1,2,3,4,5):
         d=bytes([k])+bytes(range(1,22)); r=[]
         for e in (A,B):
-            setup(e,1,slot); e.b(MENU+0x51ea,1); want(e,{s:skill(7) for s in range(96)}); e.u.mem_write(OUT+0x500,d); e.call(0x1406FDEA0,MENU,OUT+0x500); r.append(game(e))
+            setup(e,1,slot); e.b(MENU+0x51ea,1); want(e,{s:skill(7) for s in range(96)}); e.u.mem_write(OUT+0x500,d); e.call(0x140710380,MENU,OUT+0x500); r.append(game(e))
         eq(r[0],r[1]); eq(B.mem(LIST+22*slot,22),d); eq(events(B),[(1,slot,d)]); eq(live(B),[s for s in range(96) if s!=slot]); eq(events(A),[])
         if slot>=32: inv(B,gear); frame(B); eq(B.mem(LIST+22*slot,22),d)                                                     # the old choice doesn't come back
 # --- the Shortcuts menu: with every state, row and button it does what it did, and Square is noted ---
@@ -193,7 +193,7 @@ for st in (0,1,2,3,4,5,6,7):
                 for e in (A,B):
                     setup(e,st,37); e.q(MENU+0x4438,1); e.q(MENU+0x1620,row); e.i(MENU+0x1634,ready); e.b(MENU+0x164c,2)
                     want(e,{s:skill(7) for s in range(96)}); e.u.mem_write(OUT+0x600,struct.pack('<5I',held,press,0,press&0xf000,0)); 
-                    try: e.call(0x140701300,MENU,OUT+0x600)
+                    try: e.call(0x1407139F0,MENU,OUT+0x600)
                     except AssertionError as x: r.append('stopped'); continue
                     r.append((game(e),list(e.sounds)))
                 if r[0]=='stopped': eq(r[1],'stopped'); continue
@@ -204,13 +204,13 @@ for st in (0,1,2,3,4,5,6,7):
                 elif ev: eq([x[0] for x in ev],[1])
                 else: eq(B.mem(LIST,96*22),A.mem(LIST,96*22))
 eq(cleared>0 and squares>0,True)
-setup(B,1,3); B.i(NOTES+0x10,0); B.u.mem_write(OUT+0x600,struct.pack('<5I',0,0x80,0,0,0)); B.call(0x140701300,MENU,OUT+0x600); eq((events(B),B.sounds),([],[]))   # plugin off
+setup(B,1,3); B.i(NOTES+0x10,0); B.u.mem_write(OUT+0x600,struct.pack('<5I',0,0x80,0,0,0)); B.call(0x1407139F0,MENU,OUT+0x600); eq((events(B),B.sounds),([],[]))   # plugin off
 # --- the box ---
 def draw(e,st,slot,pg=None,alpha=0x80,was=None):
     setup(e,st,slot); e.b(MENU+0x1664,st if was is None else was)
     for a in (0x1638,0x163c): e.i(MENU+a,alpha)
     if pg is not None: page(e,pg)
-    e.live={}; e.call(0x1406BAB90,r9=0x80,stack=(8,)); return e.log,dict(e.live)
+    e.live={}; e.call(0x1406CE140,r9=0x80,stack=(8,)); return e.log,dict(e.live)
 draw(A,0,0); draw(B,0,0)                                                                        # the first time, the game reads its item list and keeps it
 for st,slot,pg,alpha,shown in ((1,3,3,0x80,1),(1,95,95,0x80,1),(1,3,3,0x20,1),(1,3,4,0x80,0),(1,3,None,0x80,0),(1,3,3,0,0),(0,3,3,0x80,0),(4,3,3,0x80,0)):
     (x,lx),(y,ly)=draw(A,st,slot,None,alpha),draw(B,st,slot,pg,alpha); eq(len(lx),len(ly)); eq(y[-len(x):],x,st,slot)
@@ -218,22 +218,22 @@ for st,slot,pg,alpha,shown in ((1,3,3,0x80,1),(1,95,95,0x80,1),(1,3,3,0x20,1),(1
     box=y[:-len(x)]; eq([b[:4] for b in box[:-1]],[('text',57.0,13.0,'Changes with: Weapon'),('text',57.0,33.0,'Hatchet: Axel Pain')]); eq(box[-1][0],'window'); eq(box[-1][2],0xf2)
     q=box[-1][1]; eq((min(a[0] for a in q),min(a[1] for a in q),max(a[1]+a[3] for a in q)),(39.0,0.0,68.0)); eq({a[4]>>24 for a in q},{alpha})
 # --- next to Custom HUD 0.18.5: it takes the Shortcuts page out of the table and cuts off the item details ---
-TABLE=0x143573768
+TABLE=0x143954ED8
 for pid in range(0,11):                                                                         # every page still goes where it went
     r=[]
     for e in (A,B):
-        e.reset(); e.reg('RBP',STK+0x40000); e.reg('RSP',STK+0x30000); e.b(STK+0x40700,pid); e.q(STK+0x405d8,MENU); e.i(MENU+0x1638,0)
-        e.reg('RCX',MENU); e.reg('RDX',OUT); e.reg('R8',OUT+64); e.reg('R9',0x80); goal=0x1406BF800 if not 2<=pid<=9 else (TABLE+struct.unpack('<i',e.u.mem_read(TABLE+4*(pid-2),4))[0])
-        e.u.ctl_remove_cache(goal,goal+16); e.u.emu_start(0x1406BAC0B,goal,count=4000); r.append([e.reg(x) for x in ('RIP','RAX','RBX','RSP','RBP','RSI','RDI','RDX','R8','R12','R13','R14','R15')]+([e.reg('RCX'),e.reg('R9')] if 2<=pid<=9 else []))
+        e.reset(); e.reg('RBP',STK+0x40000); e.reg('RSP',STK+0x30000); e.b(STK+0x40710,pid); e.q(STK+0x405e8,MENU); e.i(MENU+0x1638,0)
+        e.reg('RCX',MENU); e.reg('RDX',OUT); e.reg('R8',OUT+64); e.reg('R9',0x80); goal=0x1406D3210 if not 2<=pid<=9 else (TABLE+struct.unpack('<i',e.u.mem_read(TABLE+4*(pid-2),4))[0])
+        e.u.ctl_remove_cache(goal,goal+16); e.u.emu_start(0x1406CE1BB,goal,count=4000); r.append([e.reg(x) for x in ('RIP','RAX','RBX','RSP','RBP','RSI','RDI','RDX','R8','R12','R13','R14','R15')]+([e.reg('RCX'),e.reg('R9')] if 2<=pid<=9 else []))
     eq(r[0][0],goal); eq(r[0],r[1],pid)
 A0=bytes(B.u.mem_read(TABLE+4*6,4))
-for e in (A,B): e.u.mem_write(TABLE+4*6,struct.pack('<i',0x1406BF800-TABLE)); e.u.mem_write(0x1406BB0C5,b'\xc3')
-eq(bytes(B.u.mem_read(0x1406BB0CA,15)).hex(),'488b85d80500004883b808160000ff')                   # what it looks for is untouched
+for e in (A,B): e.u.mem_write(TABLE+4*6,struct.pack('<i',0x1406D3210-TABLE)); e.u.mem_write(0x1406CE676,b'\xc3')
+eq(bytes(B.u.mem_read(0x1406CE67B,15)).hex(),'488b85e80500004883b808160000ff')                   # what it looks for is untouched
 (x,lx),(y,ly)=draw(A,1,3),draw(B,1,3,3); eq(x,[]); eq([b[2:4] for b in y if b[0]=='text'],[(13.0,'Changes with: Weapon'),(33.0,'Hatchet: Axel Pain')]); eq(y[-1][0],'window'); eq(len(lx),len(ly))
 # with its look: the plugin draws the box, and gets what it needs for that
 def like(on,st=1,slot=3,pg=3,alpha=0x60):
     setup(B,st,slot); B.i(NOTES+0xA90,on); B.i(NOTES+0x18,77); B.i(NOTES+0xA94,5); B.b(MENU+0x1664,st); B.i(MENU+0x1638,alpha); B.i(MENU+0x163c,0x40); B.f(MENU+0x5198,1.25); B.b(MENU+0x5379,1); page(B,pg); B.live={}
-    B.call(0x1406BAB90,r9=0x80,stack=(8,)); return B.log,B.i(NOTES+0xA94),struct.unpack('<IIfI',B.mem(NOTES+0xA98,16))
+    B.call(0x1406CE140,r9=0x80,stack=(8,)); return B.log,B.i(NOTES+0xA94),struct.unpack('<IIfI',B.mem(NOTES+0xA98,16))
 eq(like(1),([],77,(0x60,0x40,1.25,1)))
 for a in (dict(st=0),dict(slot=4),dict(alpha=0)): eq(like(1,**a)[:2],([],5))
 log,at,_=like(0); eq(at,5); eq(log[-1][0],'window')

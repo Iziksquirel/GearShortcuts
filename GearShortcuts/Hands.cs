@@ -13,8 +13,8 @@ public delegate int ReadMemory(nint address, Span<byte> into);
 public sealed class Hands(ReadMemory read)
 {
     // From the game's menu object: in a town, and in a field or dungeon, whose object starts 80h earlier.
-    private static readonly (int Place, int Turn, int Camera, int Model)[] Scenes = [(0x6868, 0x6880, 0x7A08, 0x5760), (0xADF0, 0xAE08, 0xB554, 0x6E10)];
-    private const int Town = 0x7C80, Shape = 0x5379;
+    private static readonly (int Place, int Turn, int Camera, int Model)[] Scenes = [(0x6878, 0x6890, 0x7A90, 0x5760), (0xADF0, 0xAE08, 0xB554, 0x6E10)];
+    private const int Town = 0x7D08, Shape = 0x5379;
     // In the model: the list of parts as last drawn (capacity, pointer, count), and the list of what is held
     private const int Parts = 0xC8, PartSize = 0x50, PartNumber = 0x44, PartPlace = 0x30, MostParts = 400;
     private const int Held = 0x130, HeldSize = 0x10, HeldBy = 8, MostHeld = 4;
