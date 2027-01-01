@@ -60,6 +60,18 @@ list[2] = axel; Square(2); popup = false; Frames(0.1); e.Seen(new(me, false, [0,
 // long lists fit
 foreach (var g in Enumerable.Range(1, 12)) { Wear(0, 0x1030000 + g); Put(2, Skill(100 + g)); var l = e.Lines(2); Eq(l.Top.Length <= 56 && l.Bottom.Length <= 56, true); }
 Console.WriteLine(e.Lines(2)); Eq(e.Lines(2).Bottom.EndsWith(" more"), true);
+// the longest name and text, with more sets behind them than a line has room for
+{
+    var full = new Engine(Directory.CreateTempSubdirectory().FullName); var (who, at, say) = (Guid.NewGuid(), 0.0, Say("ABCDEFGHIJKLMNOPQRSTU"));
+    var spear = Enumerable.Range(0x1040000, 90).First(g => Gear.Name(g) == "Million Dollar Spear");
+    void Hold(int g) => full.Seen(new(who, true, [g, 0, 0, 0, 0], true, 0, Enumerable.Repeat(say, 96).ToArray()), at++);
+    Hold(spear); full.Did(new(What.Square, 0, say)); full.Did(new(What.Set, 0, say));
+    for (var more = 1; more <= 25; more++)
+    {
+        Hold(0x1030000 + more); full.Did(new(What.Set, 0, say)); Hold(spear);
+        var l = full.Lines(0).Bottom; Eq(l.Length <= 56 && l.StartsWith("Million Dollar Spear: ") && l.EndsWith($" and {more} more"), true);
+    }
+}
 foreach (var a in Enumerable.Range(0, 5)) foreach (var x in new[] { 4, 96 }) Eq(Gear.Part(a).Length <= 14, true);
 // a weapon switch: told once, at once, and only for another weapon
 e.Switched = false; gear[0] = hatchet; Frames(0.05); Eq(e.Switched, true); e.Switched = false; Frames(1); Eq(e.Switched, false);

@@ -154,7 +154,7 @@ public sealed class Engine(string folder)
             var rest = i + 1 < with.Count ? More(with.Count - i - 1) : "";
             if (bottom.Length + add.Length + rest.Length > Page.Width)
             {
-                bottom = i > 0 ? bottom + More(with.Count - i) : add[..Page.Width];
+                bottom = i > 0 ? bottom + More(with.Count - i) : add[..Math.Min(add.Length, Page.Width - rest.Length)] + rest;
                 break;
             }
             bottom += add;
