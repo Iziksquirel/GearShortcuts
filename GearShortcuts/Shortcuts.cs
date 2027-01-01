@@ -172,18 +172,19 @@ internal sealed unsafe class Shortcuts : IDisposable
     }
 
     // Count, y, rows and button, then 24 bytes for each text: x, y, colour, length, pointer
-    public void Show(int button, string top, string bottom)
+    public void Show(int button, string top, string bottom, int mark)
     {
-        byte[][] texts = [Encoding.UTF8.GetBytes(top), Encoding.UTF8.GetBytes(bottom)];
+        var page = Page.Texts(top, bottom, mark);
+        var texts = page.Select(t => Encoding.UTF8.GetBytes(t.Text)).ToArray();
         var memory = (byte*)NativeMemory.AllocZeroed((nuint)(16 + texts.Sum(t => 24 + t.Length)));
         var text = memory + 16 + 24 * texts.Length;
         for (var i = 0; i < texts.Length; i++)
         {
             var item = memory + 16 + 24 * i;
             texts[i].CopyTo(new Span<byte>(text, texts[i].Length));
-            *(float*)item = Page.X;
-            *(float*)(item + 4) = Page.Y + Page.First + Page.Next * i;
-            *(uint*)(item + 8) = i == 0 ? Page.Yellow : Page.White;
+            *(float*)item = page[i].X;
+            *(float*)(item + 4) = page[i].Y;
+            *(uint*)(item + 8) = page[i].Colour;
             *(int*)(item + 12) = texts[i].Length;
             *(nint*)(item + 16) = (nint)text;
             text += texts[i].Length;

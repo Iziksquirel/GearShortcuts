@@ -217,6 +217,11 @@ for st,slot,pg,alpha,shown in ((1,3,3,0x80,1),(1,95,95,0x80,1),(1,3,3,0x20,1),(1
     if not shown: eq(len(y),len(x)); continue
     box=y[:-len(x)]; eq([b[:4] for b in box[:-1]],[('text',57.0,13.0,'Changes with: Weapon'),('text',57.0,33.0,'Hatchet: Axel Pain')]); eq(box[-1][0],'window'); eq(box[-1][2],0xf2)
     q=box[-1][1]; eq((min(a[0] for a in q),min(a[1] for a in q),max(a[1]+a[3] for a in q)),(39.0,0.0,68.0)); eq({a[4]>>24 for a in q},{alpha})
+# three texts: the worn gear's words, then the rest of the line
+setup(B,1,3); B.b(MENU+0x1664,1); [B.i(MENU+a,0x80) for a in (0x1638,0x163c)]
+B.u.mem_write(PAGE,struct.pack('<IfII',3,0.0,2,3)+b''.join(struct.pack('<ffIIQ',x,y,c,len(l),PAGE+0x100+0x80*i) for i,(x,y,c,l) in enumerate(((57,13,0x20A0A0,'Top'),(57,33,0x40A040,'Hatchet: Axel Pain'),(183,33,0x808080,', B: C')))))
+for i,l in enumerate(('Top','Hatchet: Axel Pain',', B: C')): B.u.mem_write(PAGE+0x100+0x80*i,l.encode())
+B.q(NOTES+8,PAGE); B.call(0x1406CE140,r9=0x80,stack=(8,)); eq(B.log[:3],[('text',57.0,13.0,'Top','0x20a0a0'),('text',57.0,33.0,'Hatchet: Axel Pain','0x40a040'),('text',183.0,33.0,', B: C','0x808080')]); eq(B.log[3][0],'window')
 # --- next to Custom HUD 0.18.5: it takes the Shortcuts page out of the table and cuts off the item details ---
 TABLE=0x143954ED8
 for pid in range(0,11):                                                                         # every page still goes where it went

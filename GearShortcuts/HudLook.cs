@@ -256,6 +256,16 @@ internal static class Look
         Draw.Text(at, A(colour, a), text, Font.Display, size, foreground: Over);
     }
 
+    /// <summary>One line of text whose first letters have another colour.</summary>
+    public static void Text(float x, float y, string text, int letters, Vector4 first, Vector4 colour, float a, float room, float size = 15)
+    {
+        var all = Width(text, size * S);
+        if (all > room) size *= MathF.Max(room / all, 0.6f);
+        var w = Width(text[..letters], size * S);
+        if (letters > 0) Text(x, y, text[..letters], first, a, room, size: size);
+        if (letters < text.Length) Text(x + w, y, text[letters..], colour, a, MathF.Max(1, room - w), size: size);
+    }
+
     private static Vector4 Rgb(int c) => new((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, 1);
     private static Vector4 A(Vector4 c, float a) => c with { W = Math.Clamp(a, 0, 1) };
     private static Vector4 Solid(Vector4 c) => c with { W = 1 };

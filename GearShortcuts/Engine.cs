@@ -135,8 +135,12 @@ public sealed class Engine(string folder)
          select new Wanted(r.Value.Part, w.Key, r.Key, w.Value)).ToList();
 
     /// <summary>The two lines above the popup for a button.</summary>
+    /// <summary>How many letters at the start of the last line from <see cref="Lines"/> belong to the worn gear; 0 if none do.</summary>
+    public int Mark { get; private set; }
+
     public (string Top, string Bottom) Lines(int button)
     {
+        Mark = 0;
         if (Book == null || !Book.Rules.TryGetValue(button, out var rule)) return ("Square: change this button with your weapon", "Now it stays the same with all gear.");
         var next = rule.Part + 1 < Gear.Parts ? Gear.Part(rule.Part + 1) : "off";
         var with = rule.With.Reverse().Select(w => (Gear: w.Key, w.Value.Name)).ToList();
@@ -147,18 +151,21 @@ public sealed class Engine(string folder)
             if (i >= 0) with.RemoveAt(i);
             with.Insert(0, now);
         }
-        var bottom = "";
+        var (bottom, first) = ("", 0);
         for (var i = 0; i < with.Count; i++)
         {
             var add = (i > 0 ? ", " : "") + $"{Gear.Name(with[i].Gear)}: {with[i].Name}";
             var rest = i + 1 < with.Count ? More(with.Count - i - 1) : "";
             if (bottom.Length + add.Length + rest.Length > Page.Width)
             {
-                bottom = i > 0 ? bottom + More(with.Count - i) : add[..Math.Min(add.Length, Page.Width - rest.Length)] + rest;
+                if (i > 0) bottom += More(with.Count - i);
+                else bottom = add[..(first = Math.Min(add.Length, Page.Width - rest.Length))] + rest;
                 break;
             }
             bottom += add;
+            if (i == 0) first = bottom.Length;
         }
+        if (_known[rule.Part]) Mark = first;
         return ($"Changes with: {Gear.Part(rule.Part)}".PadRight(28) + $"Square: {next}", bottom);
     }
 }
@@ -166,7 +173,16 @@ public sealed class Engine(string folder)
 /// <summary>The box: two lines of up to 56 letters, 7 pixels each, above the game's own windows.</summary>
 public static class Page
 {
+    /// <summary>The box's texts: x, y, colour and words. The first letters of the last line, for the worn gear, are green.</summary>
+    public static List<(float X, float Y, uint Colour, string Text)> Texts(string top, string bottom, int mark)
+    {
+        var texts = new List<(float, float, uint, string)> { (X, Y + First, Yellow, top) };
+        if (mark > 0) texts.Add((X, Y + First + Next, Green, bottom[..mark]));
+        if (mark < bottom.Length) texts.Add((X + Letter * mark, Y + First + Next, White, bottom[mark..]));
+        return texts;
+    }
+
     public const int Width = 56, Rows = 2;
-    public const float X = 57, Y = 0, First = 13, Next = 20;
-    public const uint White = 0x808080, Yellow = 0x20A0A0;           // 0xBBGGRR
+    public const float X = 57, Y = 0, First = 13, Next = 20, Letter = 7;
+    public const uint White = 0x808080, Yellow = 0x20A0A0, Green = 0x40A040;           // 0xBBGGRR
 }

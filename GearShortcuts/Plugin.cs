@@ -19,7 +19,8 @@ public sealed class Plugin : IChaosPlugin
     private readonly Shortcuts _game = new();
     private string _status = "Waiting for the game...";
     private string? _problem;
-    private (int, string, string)? _shown;
+    private static readonly Vector4 Worn = new(0.42f, 0.95f, 0.45f, 1);          // the worn gear's words
+    private (int, string, string, int)? _shown;
     private bool _tried;
 
     // The spark: when it started or 0, since when it waits for the hands or 0, and where they are
@@ -87,10 +88,10 @@ public sealed class Plugin : IChaosPlugin
         if (look is { Ready: true, Popup: true })
         {
             var (top, bottom) = _engine.Lines(look.Button);
-            if (_shown != (look.Button, top, bottom))
+            if (_shown != (look.Button, top, bottom, _engine.Mark))
             {
-                _shown = (look.Button, top, bottom);
-                _game.Show(look.Button, top, bottom);
+                _shown = (look.Button, top, bottom, _engine.Mark);
+                _game.Show(look.Button, top, bottom, _engine.Mark);
             }
         }
         FollowHands();
@@ -166,7 +167,7 @@ public sealed class Plugin : IChaosPlugin
     /// <summary>The box in Custom HUD's look, only while Custom HUD draws the Shortcuts page. Without it the game draws the box.</summary>
     private void DrawBox()
     {
-        if (_shown is not var (_, top, bottom) || !Hud.Shared || _game.Box(_ctx.Game.Time) is not { } box) return;
+        if (_shown is not var (_, top, bottom, mark) || !Hud.Shared || _game.Box(_ctx.Game.Time) is not { } box) return;
         if (Hud.Begin("gearshortcuts-box", box.Wide, box.Scale, _ctx.Game.Time))
         {
             Vector2 corner = Hud.At(4, 88), end = Hud.At(508, 88);          // as wide as Custom HUD's page, where that page starts
@@ -182,7 +183,7 @@ public sealed class Plugin : IChaosPlugin
                 Hud.Text(corner.X + pad, y, top[..gap], Hud.Gold, box.Text, room / 2);
                 Hud.Text(end.X - pad, y, top[gap..].Trim(), Hud.Gold, box.Text, room / 2, 1);
             }
-            Hud.Text(corner.X + pad, y + row, bottom, Hud.White, box.Text, room);
+            Hud.Text(corner.X + pad, y + row, bottom, mark, Worn, Hud.White, box.Text, room);
         }
         Hud.End();
     }

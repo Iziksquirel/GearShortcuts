@@ -31,8 +31,8 @@ Eq(Book.ButtonName(0), "Set 1, L1 + Circle"); Eq(Book.ButtonName(95), "Set 3 Alt
 
 // Izik's example: Hatchet has Axel Pain, the Sorcery's Axe gets Ani Basher
 Start(); Frames(2); Eq(e.Lines(2).Top.StartsWith("Square:"), true);
-Square(2); Eq(e.Lines(2), ("Changes with: Weapon        Square: Head", "Hatchet: Axel Pain")); popup = false; Frames(0.1);
-Wear(0, sorcery); Eq(list[2], axel); Eq(e.Lines(2).Bottom, "Sorcery's Axe: Axel Pain, Hatchet: Axel Pain");
+Eq(e.Mark, 0); Square(2); Eq(e.Lines(2), ("Changes with: Weapon        Square: Head", "Hatchet: Axel Pain")); Eq(e.Mark, 18); { var t = Page.Texts("top", "Hatchet: Axel Pain, B: C", 18); Eq(t.Count, 3); Eq(t[1], (57f, 33f, Page.Green, "Hatchet: Axel Pain")); Eq(t[2], (57f + 7 * 18, 33f, Page.White, ", B: C")); Eq(Page.Texts("top", "abc", 0).Count, 2); Eq(Page.Texts("top", "abc", 3).Count, 2); } popup = false; Frames(0.1);
+Wear(0, sorcery); Eq(list[2], axel); Eq(e.Lines(2).Bottom, "Sorcery's Axe: Axel Pain, Hatchet: Axel Pain"); Eq(e.Mark, "Sorcery's Axe: Axel Pain".Length);
 Put(2, ani); Eq(list[2], ani); Wear(0, hatchet); Eq(list[2], axel); Wear(0, sorcery); Eq(list[2], ani); Eq(list[3].Name, "Health Drink");
 Eq(e.Lines(2).Bottom, "Sorcery's Axe: Ani Basher, Hatchet: Axel Pain");
 Wear(1, cap); Eq(list[2], ani);                                       // other places don't matter
@@ -58,7 +58,7 @@ for (var i = 0; i < 32; i++) list[i] = none; e.Did(new(What.Clear, 0, none)); Fr
 // not ready: nothing changes, and gear seen then doesn't count
 list[2] = axel; Square(2); popup = false; Frames(0.1); e.Seen(new(me, false, [0, 0, 0, 0, 0], false, 0, []), now += 5); Eq(e.Worn(0), sorcery);
 // long lists fit
-foreach (var g in Enumerable.Range(1, 12)) { Wear(0, 0x1030000 + g); Put(2, Skill(100 + g)); var l = e.Lines(2); Eq(l.Top.Length <= 56 && l.Bottom.Length <= 56, true); }
+foreach (var g in Enumerable.Range(1, 12)) { Wear(0, 0x1030000 + g); Put(2, Skill(100 + g)); var l = e.Lines(2); Eq(l.Top.Length <= 56 && l.Bottom.Length <= 56, true); Eq(e.Mark > 0 && !l.Bottom[..e.Mark].Contains(',') && (e.Mark == l.Bottom.Length || l.Bottom[e.Mark..].StartsWith(", ") || l.Bottom[e.Mark..].StartsWith(" and ")), true); }
 Console.WriteLine(e.Lines(2)); Eq(e.Lines(2).Bottom.EndsWith(" more"), true);
 // the longest name and text, with more sets behind them than a line has room for
 {
@@ -69,7 +69,7 @@ Console.WriteLine(e.Lines(2)); Eq(e.Lines(2).Bottom.EndsWith(" more"), true);
     for (var more = 1; more <= 25; more++)
     {
         Hold(0x1030000 + more); full.Did(new(What.Set, 0, say)); Hold(spear);
-        var l = full.Lines(0).Bottom; Eq(l.Length <= 56 && l.StartsWith("Million Dollar Spear: ") && l.EndsWith($" and {more} more"), true);
+        var l = full.Lines(0).Bottom; Eq(l.Length <= 56 && l.StartsWith("Million Dollar Spear: ") && l.EndsWith($" and {more} more"), true); Eq(full.Mark, l.Length - $" and {more} more".Length);
     }
 }
 foreach (var a in Enumerable.Range(0, 5)) foreach (var x in new[] { 4, 96 }) Eq(Gear.Part(a).Length <= 14, true);
