@@ -3,7 +3,7 @@
 A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epitaph. It lets a shortcut button hold something else with other gear, for example Axel Pain with a Hatchet and Ani Basher with a Sorcery's Axe.
 
 1. Open **Shortcuts** in the game's menu and pick a button.
-2. When the popup with Actions and Message opens, press **Square**. The box at the top says that the button now changes with your weapon. Square again goes on to head, body, hands, feet and off. The gear you are wearing comes first, in green.
+2. When the popup with Actions and Message opens, press **Square**. The box at the top says that the button now changes with your weapon. Square again goes on to head, body, hands, feet and off. The gear you are wearing comes first, in green. On the game screen, a shortcut for a piece of gear is green while you are wearing it (not where Custom HUD draws the shortcuts itself).
 3. Set the button as usual. Put your other weapon on and set the same button again. From then on it changes along with your gear.
 
 - With gear that the button was not set for, it stays as it was.

@@ -51,7 +51,7 @@ SCALE     equ 0x5198
 WIDE      equ 0x5379
 HUD_EXIT  equ 0x1406D3210-0x143954ED8   ; what Custom HUD puts in the table for a page that it draws itself
 
-        dd frame, commit, clear, popup, draw, gear, table - $$        ; offsets for the plugin
+        dd frame, commit, clear, popup, draw, gear, palette, table - $$        ; offsets for the plugin
         align 16
 ; Every frame, before the game looks at the buttons. rdx = menu
 frame:  push rax
@@ -325,6 +325,53 @@ popup:  mov r9, [notes]
         pop rcx
 .game:  movzx eax, word [rcx+OPENING]
         jmp [popup_back]
+
+; The name on one of the four buttons on the game screen is about to be drawn, in place of the game's call for that: the gear
+; that the player is wearing is green, like in the box. rbp = the game's frame, rcx, rdx, r8 and xmm3 = for the text, its
+; colour at [rsp+40h]. Later than the place where Custom HUD reads the colour, since it takes any but the usual one for "can't be used".
+P_TURN    equ 0                         ; which of the four, from 1
+P_FIRST   equ 8                         ; the first of them in the list
+P_LIST    equ 0x10                      ; the list
+P_SWAPPED equ 0x224                     ; 1 = the first and the last have changed places
+GREEN     equ 0x40A040
+palette: mov rax, [notes]
+        cmp dword [rax+N_ON], 0
+        je .game
+        mov r10, [rbp+P_TURN]
+        dec r10
+        cmp r10, 3
+        ja .game
+        cmp byte [rbp+P_SWAPPED], 0
+        je .place
+        test r10d, r10d
+        jz .swap
+        cmp r10d, 3
+        jne .place
+.swap:  xor r10d, 3
+.place: add r10, [rbp+P_FIRST]
+        cmp r10, 0x5F
+        ja .game
+        imul r10, r10, 0x16
+        add r10, [rbp+P_LIST]
+        movzx r11d, byte [r10]
+        cmp r11d, 3                     ; 3 and 5 are items
+        je .item
+        cmp r11d, 5
+        jne .game
+.item:  movzx r11d, byte [r10+4]
+        cmp r11d, 9
+        ja .game
+        mov r9d, r11d
+        shl r9d, 16
+        mov r9w, [r10+2]
+        or r9d, 0x1000000               ; as in N_WORN
+        sub r11d, 5
+        jnc .part
+        xor r11d, r11d
+.part:  cmp [rax+r11*4+N_WORN], r9d
+        jne .game
+        mov dword [rsp+0x40], GREEN
+.game:  jmp [draw_text]
 
 ; Gives memory back to the game's heap. rcx = memory
 free:   push rbx

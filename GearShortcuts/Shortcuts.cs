@@ -26,8 +26,9 @@ internal sealed unsafe class Shortcuts : IDisposable
         0x1406B901F, 0x1407103FA, 0x140710500, 0x14071412B, 0x140714451, 0x140713A00, 0x1406CE1DF, 0x1406C3DFF,
     ];
 
-    // Which block goes where, in the order they are put in: Square, which starts everything, comes last
-    private static readonly (int Block, long At)[] Places = [(0, 0x1406B9019), (1, 0x1407103F2), (2, 0x140714121), (4, 0x1406CE1D8), (5, 0x1406C3DF8), (3, 0x1407139F9)];
+    // Which block goes where, in the order they are put in
+    private static readonly (int Block, long At)[] Places = [(0, 0x1406B9019), (1, 0x1407103F2), (2, 0x140714121), (4, 0x1406CE1D8), (5, 0x1406C3DF8), (3, 0x1407139F9), (6, 0x1407125E1)];
+    private const int Palette = 6;                   // the green names on the game screen: left out if they can't be had
 
     private readonly List<CodePatch> _patches = new();
     private readonly Queue<nint> _old = new();
@@ -35,18 +36,24 @@ internal sealed unsafe class Shortcuts : IDisposable
     private int _events, _beat;
     private double _beatAt;
 
-    public bool Added => _patches.Count == Places.Length;
+    public bool Added { get; private set; }
 
     /// <summary>Puts the blocks in; returns what happened, for the log.</summary>
     public string Add(GameMemory mem)
     {
         var menus = mem.Resolve("gearshortcuts.menus", MenusSig);
         if (menus == 0) return "not found";
-        foreach (var (at, code) in ShortcutCode.Expected)
+        int? Different((int At, byte[] Code)[] places)
         {
-            var now = new byte[code.Length];
-            if (mem.ReadBytes(menus + at, now) != now.Length || !now.AsSpan().SequenceEqual(code)) return $"different at {at:X}";
+            foreach (var (at, code) in places)
+            {
+                var now = new byte[code.Length];
+                if (mem.ReadBytes(menus + at, now) != now.Length || !now.AsSpan().SequenceEqual(code)) return at;
+            }
+            return null;
         }
+        if (Different(ShortcutCode.Expected) is { } wrong) return $"different at {wrong:X}";
+        var palette = Different(ShortcutCode.Palette) == null;
         nint Real(long address) => (nint)(menus + (address - MenusAt));
 
         // The notes outlive the plugin, as the blocks do, since the game may still be in a block when the plugin is turned off.
@@ -73,18 +80,21 @@ internal sealed unsafe class Shortcuts : IDisposable
 
         foreach (var (block, where) in Places)
         {
+            if (block == Palette && !palette) continue;
             var at = Real(where);
             var old = new byte[5];
             if (mem.ReadBytes(at, old) != 5) { Dispose(); return "not readable"; }
             var jump = new byte[5];
-            jump[0] = 0xE9;
+            jump[0] = (byte)(block == Palette ? 0xE8 : 0xE9);   // a call stays a call
             BinaryPrimitives.WriteInt32LittleEndian(jump.AsSpan(1), (int)(cave + Offset(block) - (at + 5)));
             var patch = mem.PatchCode(at, old, jump);
+            if (patch == null && block == Palette) { palette = false; continue; }
             if (patch == null) { Dispose(); return $"not changed at {where:X}"; }
             _patches.Add(patch);
         }
+        Added = true;
         Set(On, 1);
-        return "added";
+        return palette ? "added" : "added, without the green names on the game screen";
     }
 
     /// <summary>Custom HUD can be matched: where it draws the Shortcuts page, the box is left to the plugin.</summary>
@@ -201,6 +211,7 @@ internal sealed unsafe class Shortcuts : IDisposable
         if (_notes != null) Set(On, 0);
         for (var i = _patches.Count - 1; i >= 0; i--) _patches[i].Dispose();
         _patches.Clear();
+        Added = false;
         if (_notes == null) return;
         // What was shown and wanted last is not freed: a frame that is being worked on may still use it.
         SetPointer(PageNote, 0);

@@ -87,15 +87,15 @@ h=dirname(abspath(__file__)); src=open(join(h,'../GearShortcuts/Shortcuts.cs')).
 CODE=bytearray(int(x,16) for x in re.findall(r'0x([0-9A-F]{2})\b',gen[:gen.index('What the game')]))
 T=[int(x,0) for x in re.findall(r'0x[0-9A-F]+|\b0\b',src[src.index('long[] Table'):].split('];')[0])]
 P=[(int(a),int(x,16)) for a,x in re.findall(r'\((\d), 0x([0-9A-F]+)\)',src)]
-assert len(T)==18 and len(P)==6
-off=struct.unpack('<7I',CODE[:28])
+assert len(T)==18 and len(P)==7
+off=struct.unpack('<8I',CODE[:32])
 def patch(e):
     b=bytearray(CODE)
-    for i,a in enumerate(T): struct.pack_into('<Q',b,off[6]+8*i,a or NOTES)
+    for i,a in enumerate(T): struct.pack_into('<Q',b,off[7]+8*i,a or NOTES)
     e.u.mem_write(CAVE,bytes(b))
     for k,a in P:
         assert a//8==(a+4)//8
-        e.u.mem_write(a,b'\xe9'+struct.pack('<i',CAVE+off[k]-(a+5)))
+        e.u.mem_write(a,(b'\xe8' if k==6 else b'\xe9')+struct.pack('<i',CAVE+off[k]-(a+5)))
 def snd(e): e.sounds.append(e.reg('RDX')&0xffffffff); e.ret()
 def both():
     r=[]
@@ -244,4 +244,44 @@ for a in (dict(st=0),dict(slot=4),dict(alpha=0)): eq(like(1,**a)[:2],([],5))
 log,at,_=like(0); eq(at,5); eq(log[-1][0],'window')
 B.u.mem_write(TABLE+4*6,bytes(A0)); log,at,_=like(1); eq(at,5); eq([b for b in log if b[0]=='text'][0][3],'Changes with: Weapon')      # its menus are off: the game's look
 setup(B,0); inv(B,gear); frame(B); eq(B.q(NOTES+0xAA8),MENU)
+# --- the four buttons on the game screen: the gear being worn is green, everything else is as it was ---
+CALL=0x1407125E1
+def text(e): e.log.append((e.reg('R8')&0xffffffff,f32(e.reg('XMM3')),f32(e.arg(4)),bytes(e.u.mem_read(e.arg(5),e.arg(6))).decode('utf8','replace'),e.arg(7)&0xffffffff)); e.ret()
+def buttons(e,items,swap=0,group=0,sheet=0,on=1,alpha=0x80,change=None):
+    """e.holds = the whole list, as shortcuts"""
+    setup(e,0); inv(e,items); e.u.mem_write(LIST,b''.join(e.holds))
+    if change: change(e)
+    if e.patched: frame(e)
+    e.i(NOTES+0x10,on); cfg=OUT+0x3000; e.b(OUT+0x3e8,swap)
+    e.q(MENU+0x2b50,OUT+0x20000); e.q(MENU+0x2b58,len(items)); e.q(MENU+0x4438,sheet); e.q(MENU+0x4450,group%4); e.q(MENU+0x4440,group//4); e.b(MENU+0x51ef,alpha==0x80); e.b(MENU+0x537a,1); e.i(MENU+0x4fec,alpha*2)
+    e.live={}; e.call(0x140711050,MENU,OUT,cfg); return e.log,sorted(e.live.values())
+def same(*a,green=(),**k):                                                                     # green = the names that are to be green
+    (x,lx),(y,ly)=buttons(A,*a,**k),buttons(B,*a,**k); eq(lx,ly); got=[t[3] for t in x if t[0]!='window' and t[4]==0]
+    eq(y,[t[:4]+(0x40A040,) if t[0]!='window' and t[3] in green and t[4] else t for t in x],a,k); return got
+for e in (A,B): e.over[0x140716570]=text
+item=lambda cat,num,k=3:bytes([k,0])+struct.pack('<HB',num,cat)+bytes(17)
+GEAR=[(c,i) for i in range(1,11) for c in range(10)][:96]                                       # a different piece of gear on each of the 96 buttons
+for e in (A,B): e.holds=[item(c,i,3+i%2*2) for c,i in GEAR]
+buttons(A,[]); buttons(B,[])                                                                    # the first time, the game reads its item list and keeps it
+name={}
+for sheet in range(3):
+    for group in range(8):
+        at=sheet*32+group*4
+        for swap in (0,1):
+            got=same([],swap=swap,group=group,sheet=sheet); eq(len(got),4)
+            for k,t in enumerate(got): name.setdefault(GEAR[at+((3,1,2,0)[k] if swap else k)],set()).add(t)
+eq(all(len(v)==1 for v in name.values()) and len(name)==96,True); name={k:min(v) for k,v in name.items()}
+for i,(c,num) in enumerate(GEAR):                                                               # worn: green there, nowhere else
+    at=dict(sheet=i//32,group=i%32//4)
+    got=same([(1,0,c,num),(0,0,3,1)],swap=i//7%2,green=[name[c,num]],**at); eq(name[c,num] in got,True)
+    same([(0,0,c,num),(1,0,c,num+20)],swap=i//7%2,**at)                                         # only carried
+full=[(1,0,3,1),(1,0,6,1),(1,0,7,1),(1,0,8,1),(1,0,9,1)]
+for group in range(8): same(full,group=group,green=[name[c,1] for _,_,c,_ in full])
+same(full,group=1,alpha=0x40,green=[name[6,1],name[7,1]]); same(full,group=1,on=0)
+for f in (lambda e:e.b(MENU+0x5346,0),lambda e:e.b(MENU+0x51e8,0)): same(full,group=1,change=f)   # no character, not loaded
+for e in (A,B): e.holds=[bytes([1])+b'hello'+bytes(16),skill(1),item(3,1),bytes(22),skill(1,4),item(10,1),item(13,1,5),bytes([1,0,1,0,3])+b'x'+bytes(16)]+[bytes(22)]*88
+for group in (0,1): same([(1,0,3,1)],group=group,green=[name[3,1]])                            # messages, skills, other items and empty buttons
+# Custom HUD 0.18.10 reads the name and its colour at 0x140712598 and may skip the game's own: it must still get the usual colour
+for e in (A,B): e.holds=[item(c,i) for c,i in GEAR]; e.read=[]; e.u.hook_add(UC_HOOK_CODE,lambda u,a,n,e:e.read.append(e.reg('RSI')&0xffffffff),e,0x140712598,0x140712598); e.u.ctl_remove_cache(0x140711050,0x140712a17)
+same([(1,0,3,1)],green=[name[3,1]]); eq(A.read,B.read); eq(len(B.read),4); eq(0x40A040 in B.read,False)
 print(n,'checks passed; box',sorted({(a[0],a[2]) for a in q}))

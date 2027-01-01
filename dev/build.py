@@ -12,6 +12,8 @@ sites=[('frame',0x1406B8FF0,69),('worn gear',0x1406A7F50,64),('which list',0x140
        ('loaded',0x14022AAA7,31),('popup fades',0x1406DD5C6,48),('gear and skills arrive',0x1406C3D82,132),('draw',0x1406CE140,168),('draw shortcuts',0x1406CE67B,37),('draw popup',0x1406D16E2,51),
        ('sound',0x1406B79E0,77),('text',0x140716570,182),('alloc',0x140C30D30,16),
        ('row',0x1407DE920,48),('finish',0x140761680,48),('screen',0x14062C350,48),('window',0x1407FAAE0,48)]
+# The buttons on the game screen. Custom HUD changes other places in the same function, so these leave them out.
+palette=[('which button',0x140711590,40),('swapped buttons',0x1407115B8,64),('where they begin',0x140711521,11),('its shortcut',0x14071173D,48),('the list',0x1407114BE,43),('draw its name',0x14071259D,74)]
 hx=lambda x:', '.join(f'0x{c:02X}' for c in x)
 rows=lambda x,p,n=24:(',\n'+p).join(hx(x[i:i+n]) for i in range(0,len(x),n))
 s='''namespace GearShortcuts;
@@ -30,6 +32,12 @@ internal static class ShortcutCode
     [
 %s
     ];
+
+    /// <summary>The same for the buttons on the game screen. If it is different, only the green names there are left out.</summary>
+    public static readonly (int At, byte[] Code)[] Palette =
+    [
+%s
+    ];
 }
-'''%(rows(b,' '*8),'\n'.join(f'        // {k}\n        ({"-" if a<BASE else ""}0x{abs(a-BASE):X},\n        [\n            {rows(rd(a,n)," "*12)}\n        ]),' for k,a,n in sites))
-open(join(here,'../GearShortcuts/ShortcutCode.cs'),'w').write(s); print(len(b),struct.unpack('<7I',b[:28]))
+'''%(rows(b,' '*8),*('\n'.join(f'        // {k}\n        ({"-" if a<BASE else ""}0x{abs(a-BASE):X},\n        [\n            {rows(rd(a,n)," "*12)}\n        ]),' for k,a,n in x) for x in (sites,palette)))
+open(join(here,'../GearShortcuts/ShortcutCode.cs'),'w').write(s); print(len(b),struct.unpack('<8I',b[:32]))
