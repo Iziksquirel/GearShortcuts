@@ -24,10 +24,11 @@ internal sealed unsafe class Shortcuts : IDisposable
     [
         0, 0x1406B79E0, 0x140C30D30, 0x141545990, 0x141545998, 0x140716570, 0x1407DE920, 0x140761680, 0x14062C350, 0x1407FAAE0,
         0x1406B901F, 0x1407103FA, 0x140710500, 0x14071412B, 0x140714451, 0x140713A00, 0x1406CE1DF, 0x1406C3DFF,
+        0x140712577, 0x140712598, 0x140711302,
     ];
 
     // Which block goes where, in the order they are put in
-    private static readonly (int Block, long At)[] Places = [(0, 0x1406B9019), (1, 0x1407103F2), (2, 0x140714121), (4, 0x1406CE1D8), (5, 0x1406C3DF8), (3, 0x1407139F9), (6, 0x1407125E1)];
+    private static readonly (int Block, long At)[] Places = [(0, 0x1406B9019), (1, 0x1407103F2), (2, 0x140714121), (4, 0x1406CE1D8), (5, 0x1406C3DF8), (3, 0x1407139F9), (6, 0x140712570)];
     private const int Palette = 6;                   // the green names on the game screen: left out if they can't be had
 
     private readonly List<CodePatch> _patches = new();
@@ -85,7 +86,7 @@ internal sealed unsafe class Shortcuts : IDisposable
             var old = new byte[5];
             if (mem.ReadBytes(at, old) != 5) { Dispose(); return "not readable"; }
             var jump = new byte[5];
-            jump[0] = (byte)(block == Palette ? 0xE8 : 0xE9);   // a call stays a call
+            jump[0] = 0xE9;
             BinaryPrimitives.WriteInt32LittleEndian(jump.AsSpan(1), (int)(cave + Offset(block) - (at + 5)));
             var patch = mem.PatchCode(at, old, jump);
             if (patch == null && block == Palette) { palette = false; continue; }

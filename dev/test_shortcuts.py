@@ -87,7 +87,7 @@ h=dirname(abspath(__file__)); src=open(join(h,'../GearShortcuts/Shortcuts.cs')).
 CODE=bytearray(int(x,16) for x in re.findall(r'0x([0-9A-F]{2})\b',gen[:gen.index('What the game')]))
 T=[int(x,0) for x in re.findall(r'0x[0-9A-F]+|\b0\b',src[src.index('long[] Table'):].split('];')[0])]
 P=[(int(a),int(x,16)) for a,x in re.findall(r'\((\d), 0x([0-9A-F]+)\)',src)]
-assert len(T)==18 and len(P)==7
+assert len(T)==21 and len(P)==7
 off=struct.unpack('<8I',CODE[:32])
 def patch(e):
     b=bytearray(CODE)
@@ -95,7 +95,7 @@ def patch(e):
     e.u.mem_write(CAVE,bytes(b))
     for k,a in P:
         assert a//8==(a+4)//8
-        e.u.mem_write(a,(b'\xe8' if k==6 else b'\xe9')+struct.pack('<i',CAVE+off[k]-(a+5)))
+        e.u.mem_write(a,b'\xe9'+struct.pack('<i',CAVE+off[k]-(a+5)))
 def snd(e): e.sounds.append(e.reg('RDX')&0xffffffff); e.ret()
 def both():
     r=[]
@@ -281,7 +281,25 @@ same(full,group=1,alpha=0x40,green=[name[6,1],name[7,1]]); same(full,group=1,on=
 for f in (lambda e:e.b(MENU+0x5346,0),lambda e:e.b(MENU+0x51e8,0)): same(full,group=1,change=f)   # no character, not loaded
 for e in (A,B): e.holds=[bytes([1])+b'hello'+bytes(16),skill(1),item(3,1),bytes(22),skill(1,4),item(10,1),item(13,1,5),bytes([1,0,1,0,3])+b'x'+bytes(16)]+[bytes(22)]*88
 for group in (0,1): same([(1,0,3,1)],group=group,green=[name[3,1]])                            # messages, skills, other items and empty buttons
-# Custom HUD 0.18.10 reads the name and its colour at 0x140712598 and may skip the game's own: it must still get the usual colour
-for e in (A,B): e.holds=[item(c,i) for c,i in GEAR]; e.read=[]; e.u.hook_add(UC_HOOK_CODE,lambda u,a,n,e:e.read.append(e.reg('RSI')&0xffffffff),e,0x140712598,0x140712598); e.u.ctl_remove_cache(0x140711050,0x140712a17)
-same([(1,0,3,1)],green=[name[3,1]]); eq(A.read,B.read); eq(len(B.read),4); eq(0x40A040 in B.read,False)
+# --- next to Custom HUD 0.18.10: it notes name and colour at 0x140712598, and only if the calls after that are the game's own ---
+LABEL,SKIP,HIDE=0x140712598,0x14071261C,(0x140711302,0x140711375)
+eq(B.mem(LABEL,140),A.mem(LABEL,140))
+for e in (A,B):
+    e.holds=[item(c,i) for c,i in GEAR]; e.read=[]
+    e.u.mem_write(CAVE+0x8000,A.mem(LABEL,19)+b'\xe9'+struct.pack('<i',LABEL+19-(CAVE+0x8000+24))); e.u.mem_write(CAVE+0x8100,A.mem(LABEL,19)+b'\xe9'+struct.pack('<i',SKIP-(CAVE+0x8100+24)))
+    e.u.hook_add(UC_HOOK_CODE,lambda u,a,n,e:e.read.append(e.reg('RSI')&0xffffffff),e,LABEL,LABEL)
+def hud(hide):
+    for e in (A,B):
+        e.u.mem_write(LABEL,b'\xe9'+struct.pack('<i',CAVE+(0x8100 if hide else 0x8000)-(LABEL+5)))
+        for h in HIDE: e.u.mem_write(h,b'\xeb\x03' if hide else A.keep[h])
+        e.u.ctl_remove_cache(0x140711050,0x140712a17); e.read=[]
+A.keep={h:A.mem(h,2) for h in HIDE}
+hud(0)                                                                                          # it notes, the game draws: one more text, green and on top
+for alpha in (0x80,0x40):
+    for swap in (0,1):
+        for worn in range(4):
+            A.read,B.read=[],[]; (x,lx),(y,ly)=buttons(A,[(1,0,*GEAR[worn])],swap=swap,alpha=alpha),buttons(B,[(1,0,*GEAR[worn])],swap=swap,alpha=alpha); eq(lx,ly); eq(A.read,B.read); eq(len(B.read),4)
+            more=[i for i,t in enumerate(y) if t[0]!='window' and t[4]==0x40A040]; eq(len(more),1); i=more[0]; eq(y[i][:4],y[i+1][:4]); eq(y[i][3],name[GEAR[worn]]); eq(y[:i]+y[i+1:],x)
+hud(1); A.read,B.read=[],[]                                                                     # it draws: no name from the game, no green one either
+(x,lx),(y,ly)=buttons(A,full),buttons(B,full); eq((y,ly),(x,lx)); eq(A.read,B.read); eq(len(B.read),4); eq([t for t in y if t[0]!='window'],[])
 print(n,'checks passed; box',sorted({(a[0],a[2]) for a in q}))

@@ -326,12 +326,17 @@ popup:  mov r9, [notes]
 .game:  movzx eax, word [rcx+OPENING]
         jmp [popup_back]
 
-; The name on one of the four buttons on the game screen is about to be drawn, in place of the game's call for that: the gear
-; that the player is wearing is green, like in the box. rbp = the game's frame, rcx, rdx, r8 and xmm3 = for the text, its
-; colour at [rsp+40h]. Later than the place where Custom HUD reads the colour, since it takes any but the usual one for "can't be used".
+; One of the four buttons on the game screen, not a message, is about to get its name: the gear that the player is wearing is
+; green, like in the box. rbp = the game's frame, esi = the name's colour, xmm10 and xmm7 + xmm11 = its place.
+; Custom HUD notes the name and its colour a little later (at label) and hides the game's buttons while it draws its own. It takes
+; any but the usual colour for "can't be used", and it leaves the buttons to the game for good if the calls after that place are
+; changed. So nothing is changed there, and with Custom HUD in that place the colour stays and a green name is put on top.
 P_TURN    equ 0                         ; which of the four, from 1
 P_FIRST   equ 8                         ; the first of them in the list
 P_LIST    equ 0x10                      ; the list
+P_ALPHA   equ 0x1BC
+P_TEXT    equ 0x1C8                     ; the name: pointer, length
+P_TO      equ 0x1F8                     ; where to draw, and +10h
 P_SWAPPED equ 0x224                     ; 1 = the first and the last have changed places
 GREEN     equ 0x40A040
 palette: mov rax, [notes]
@@ -370,8 +375,28 @@ palette: mov rax, [notes]
         xor r11d, r11d
 .part:  cmp [rax+r11*4+N_WORN], r9d
         jne .game
-        mov dword [rsp+0x40], GREEN
-.game:  jmp [draw_text]
+        mov rax, [hidden]
+        cmp byte [rax], 0xEB            ; Custom HUD skips the game's texts: it draws the buttons
+        je .game
+        mov rax, [label]
+        cmp byte [rax], 0xE9
+        je .top
+        mov esi, GREEN
+        jmp .game
+.top:   movaps xmm3, xmm7               ; what is drawn first is on top
+        addss xmm3, xmm11
+        movss [rsp+0x20], xmm10
+        mov rax, [rbp+P_TEXT]
+        mov [rsp+0x28], rax
+        mov rax, [rbp+P_TEXT+8]
+        mov [rsp+0x30], rax
+        mov dword [rsp+0x38], GREEN
+        mov rcx, [rbp+P_TO]
+        mov rdx, [rbp+P_TO+0x10]
+        mov r8d, [rbp+P_ALPHA]
+        call [draw_text]
+.game:  mov rax, [rbp+P_TEXT+8]         ; replaced instruction
+        jmp [palette_back]
 
 ; Gives memory back to the game's heap. rcx = memory
 free:   push rbx
@@ -611,3 +636,6 @@ clear_bad:      dq 0
 popup_back:     dq 0
 draw_back:      dq 0
 gear_back:      dq 0
+palette_back:   dq 0
+label:          dq 0
+hidden:         dq 0

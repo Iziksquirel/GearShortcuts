@@ -13,7 +13,7 @@ sites=[('frame',0x1406B8FF0,69),('worn gear',0x1406A7F50,64),('which list',0x140
        ('sound',0x1406B79E0,77),('text',0x140716570,182),('alloc',0x140C30D30,16),
        ('row',0x1407DE920,48),('finish',0x140761680,48),('screen',0x14062C350,48),('window',0x1407FAAE0,48)]
 # The buttons on the game screen. Custom HUD changes other places in the same function, so these leave them out.
-palette=[('which button',0x140711590,40),('swapped buttons',0x1407115B8,64),('where they begin',0x140711521,11),('its shortcut',0x14071173D,48),('the list',0x1407114BE,43),('draw its name',0x14071259D,74)]
+palette=[('which button',0x140711590,40),('swapped buttons',0x1407115B8,64),('where they begin',0x140711521,11),('its shortcut',0x14071173D,48),('the list',0x1407114BE,43),('its name',0x140712570,40),('draw its name',0x14071259D,74)]
 hx=lambda x:', '.join(f'0x{c:02X}' for c in x)
 rows=lambda x,p,n=24:(',\n'+p).join(hx(x[i:i+n]) for i in range(0,len(x),n))
 s='''namespace GearShortcuts;
